@@ -8,10 +8,11 @@ import { Button, colors, Field, Icon, IconButton, SectionTitle, Txt, ui } from '
 
 type ActivityEditorState = { entry?: LoggedActivity; routine?: ActivityRoutine }
 
-export function Activities({ date, today, onSettings, onSaved }: {
+export function Activities({ date, today, onSettings, onSaved, onAdd }: {
   date: Date
   today: Date
   onSettings: () => void
+  onAdd: () => void
   onSaved: (message: string) => void
 }) {
   const { plan, setPlan } = usePlan()
@@ -36,7 +37,7 @@ export function Activities({ date, today, onSettings, onSaved }: {
 
   return <View style={{ gap: 10 }}>
     <SectionTitle title="فعالیت‌های روز">
-      {!isFuture && <Button label="افزودن فعالیت" icon="plus" variant="light" onPress={() => setEditor({})} />}
+      {!isFuture && <Button label="افزودن فعالیت" icon="plus" variant="light" onPress={onAdd} />}
     </SectionTitle>
     <View style={[ui.card, styles.card]}>
       {entries.length > 0 && <View style={[ui.row, styles.stats]}>
@@ -94,7 +95,7 @@ export function Activities({ date, today, onSettings, onSaved }: {
   </View>
 }
 
-function ActivityEditor({ state, date, today, onClose, onSaved }: {
+export function ActivityEditor({ state, date, today, onClose, onSaved }: {
   state: ActivityEditorState
   date: Date
   today: Date

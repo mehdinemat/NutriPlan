@@ -13,7 +13,7 @@ export type EditorState =
   | { kind: 'settings' } | { kind: 'custom' } | { kind: 'copy' }
 
 export function Editor({ state, date, catalog, onClose, onSaved }: {
-  state: EditorState; date: Date; catalog: Food[]; onClose: () => void; onSaved: (message: string) => void
+  state: EditorState; date: Date; catalog: Food[]; onClose: () => void; onSaved: (message: string, meal?: Meal) => void
 }) {
   const { plan, setPlan } = usePlan()
   const existing = state.kind === 'entry' ? state.entry : undefined
@@ -33,7 +33,7 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
     : state.kind === 'custom' ? 'غذای دلخواه'
     : state.kind === 'copy' ? 'کپی برنامهٔ روز'
     : state.mode === 'planned' ? 'برنامه‌ریزی وعده' : 'ثبت مصرف'
-  const finish = (message: string) => { onClose(); onSaved(message) }
+  const finish = (message: string, savedMeal?: Meal) => { onClose(); onSaved(message, savedMeal) }
 
   function save() {
     if (state.kind === 'entry') {
@@ -47,7 +47,7 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
         ...previous,
         entries: existing ? previous.entries.map(item => item.id === existing.id ? entry : item) : [...previous.entries, entry],
       }))
-      finish(state.mode === 'planned' ? 'وعده به برنامه اضافه شد.' : 'مقدار مصرف ثبت شد.')
+      finish(state.mode === 'planned' ? 'وعده به برنامه اضافه شد.' : `${meals.find(item => item.id === meal)?.label ?? 'وعده'} ثبت شد.`, meal)
       return
     }
 

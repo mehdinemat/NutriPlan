@@ -60,20 +60,28 @@ export function Week({ date, onChange, entries, compact }: { date: Date; onChang
         }} />
       </View>
     </View>
-    <View style={[ui.row, { gap: compact ? 3 : 6 }]}>
-      {weekOf(date).map(day => {
-        const key = dateKey(day)
-        const selected = key === dateKey(date)
-        const hasMeal = entries.some(entry => entry.date === key && entry.planned !== undefined)
-        return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected }}
-          accessibilityLabel={dateText(day, { weekday: 'long', month: 'long', day: 'numeric' })} onPress={() => onChange(day)}
-          style={[styles.day, { backgroundColor: selected ? colors.green : colors.tint }]}>
-          <Txt size={12} color={selected ? colors.white : colors.muted}>{['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'][day.getDay()]}</Txt>
-          <Txt size={16} weight="bold" color={selected ? colors.white : colors.ink}>{dateText(day, { day: 'numeric' })}</Txt>
-          <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: hasMeal ? selected ? colors.lime : colors.green : 'transparent' }} />
-        </Pressable>
-      })}
-    </View>
+    <WeekDays date={date} onChange={onChange} compact={compact}
+      marked={day => entries.some(entry => entry.date === day && entry.planned !== undefined) ? 'در برنامه' : undefined} />
+  </View>
+}
+
+export function WeekDays({ date, onChange, marked, compact }: {
+  date: Date; onChange: (date: Date) => void; marked: (day: string) => string | undefined; compact?: boolean
+}) {
+  return <View style={[ui.row, { gap: compact ? 3 : 6 }]}>
+    {weekOf(date).map(day => {
+      const key = dateKey(day)
+      const selected = key === dateKey(date)
+      const status = marked(key)
+      const label = dateText(day, { weekday: 'long', month: 'long', day: 'numeric' })
+      return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected }} aria-pressed={selected}
+        accessibilityLabel={status ? `${label}، ${status}` : label} onPress={() => onChange(day)}
+        style={[styles.day, compact && { minHeight: 55 }, { backgroundColor: selected ? colors.green : colors.tint }]}>
+        <Txt size={12} color={selected ? colors.white : colors.muted}>{['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'][day.getDay()]}</Txt>
+        <Txt size={16} weight="bold" color={selected ? colors.white : colors.ink}>{dateText(day, { day: 'numeric' })}</Txt>
+        <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: status ? selected ? colors.lime : colors.green : 'transparent' }} />
+      </Pressable>
+    })}
   </View>
 }
 
@@ -84,6 +92,8 @@ export function MealRow({ entry, food, action, label, stacked }: { entry: Entry;
       <FoodImage food={food} />
       <View style={{ flex: 1, gap: 2 }}>
         <Txt weight="bold" size={16}>{food.name}</Txt>
+        {entry.eaten !== undefined && entry.planned === undefined &&
+          <Txt color={colors.muted} size={12}>خارج از برنامه</Txt>}
         <Txt color={colors.muted} size={13}>{num(grams)} گرم · {num(Math.round(grams * food.kcal / 100))} کیلوکالری</Txt>
         {entry.eaten !== undefined && entry.planned !== undefined && entry.eaten !== entry.planned &&
           <Txt color={colors.muted} size={12}>برنامه: {num(entry.planned)} گرم</Txt>}

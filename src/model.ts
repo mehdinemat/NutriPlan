@@ -32,6 +32,7 @@ export type Plan = {
   entries: Entry[]
   customFoods: Food[]
   favoriteFoodIds: string[]
+  shoppingChecks: Record<string, Record<string, number>>
   kcalGoal: number
   proteinGoal: number
   demo: boolean
@@ -83,7 +84,7 @@ export function newId() {
 }
 
 export const blankPlan: Plan = {
-  entries: [], customFoods: [], favoriteFoodIds: [], kcalGoal: 2000, proteinGoal: 75, demo: false, activities: [], routines: [],
+  entries: [], customFoods: [], favoriteFoodIds: [], shoppingChecks: {}, kcalGoal: 2000, proteinGoal: 75, demo: false, activities: [], routines: [],
 }
 
 export function foodMatches(food: Food, query: string) {

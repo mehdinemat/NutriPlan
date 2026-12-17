@@ -2,15 +2,23 @@ import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Activities } from './activities'
+import { Activities, ActivityEditor } from './activities'
 import { activityTotals } from './activity-model'
-import { FoodImage, MealRow, Summary, Week } from './cards'
+import { FoodImage, MealRow, Summary, Week, WeekDays } from './cards'
 import { Editor, type EditorState } from './editor'
 import { FavoriteButton } from './food-controls'
 import { QuickMeal } from './quick-meal'
-import { addDays, dateKey, dateText, foodMatches, foods, lastMeal, meals, num, totals } from './model'
+import { RegisterSheet } from './register-sheet'
+import { ShoppingList, WeeklyReport } from './weekly'
+import { addDays, dateKey, dateText, foodMatches, foods, lastMeal, meals, num, totals, type Entry, type Meal } from './model'
 import { usePlan } from './store'
 import { Button, colors, Field, Icon, IconButton, SectionTitle, Txt, ui } from './ui'
+
+const planViews = [
+  { id: 'meals', label: 'وعده‌ها' },
+  { id: 'report', label: 'گزارش' },
+  { id: 'shopping', label: 'لیست خرید' },
+] as const
 
 const navigation = [
   { id: 'today', label: 'امروز', title: 'امروز', icon: 'home', path: '/' },
@@ -27,6 +35,10 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
   const [date, setDate] = useState(() => new Date())
   const [editor, setEditor] = useState<EditorState>()
   const [quickMeal, setQuickMeal] = useState<(typeof meals)[number]>()
+  const [registerOpen, setRegisterOpen] = useState(false)
+  const [newActivity, setNewActivity] = useState(false)
+  const [openMeals, setOpenMeals] = useState<Meal[]>([])
+  const [planView, setPlanView] = useState<(typeof planViews)[number]['id']>('meals')
   const [message, setMessage] = useState('')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('همه')
@@ -52,6 +64,21 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
     !entries.some(entry => entry.meal === meal.id && entry.eaten !== undefined)
     && lastMeal(plan.entries, meal.id, day).some(entry => catalog.some(food => food.id === entry.foodId)),
   ) : []
+
+  const markedDays = new Set([
+    ...plan.entries.filter(entry => entry.eaten !== undefined).map(entry => entry.date),
+    ...plan.activities.map(entry => entry.date),
+  ])
+
+  function changeDay(next: Date) {
+    setDate(next)
+    setOpenMeals([])
+  }
+
+  function recordMeal(text: string, meal?: Meal) {
+    if (meal) setOpenMeals(previous => previous.includes(meal) ? previous : [...previous, meal])
+    setMessage(text)
+  }
 
   function toggleFavorite(id: string) {
     setPlan(previous => ({
@@ -100,9 +127,10 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
                 {section !== 'foods' && <Txt color={colors.muted} size={15}>{dateText(date, { weekday: 'long', month: 'long', day: 'numeric' })}</Txt>}
               </View>
               {section === 'today' && <View style={[ui.row, { gap: 6 }]}>
-                <IconButton icon="chevron-right" label="روز قبل" onPress={() => setDate(addDays(date, -1))} />
-                <IconButton icon="chevron-left" label="روز بعد" onPress={() => setDate(addDays(date, 1))} />
-                {!isToday && <Button label="امروز" variant="light" onPress={() => setDate(today)} />}
+                {desktop && <Button label="ثبت" icon="plus" onPress={() => setRegisterOpen(true)} />}
+                <IconButton icon="chevron-right" label="روز قبل" onPress={() => changeDay(addDays(date, -1))} />
+                <IconButton icon="chevron-left" label="روز بعد" onPress={() => changeDay(addDays(date, 1))} />
+                {!isToday && <Button label="امروز" variant="light" onPress={() => changeDay(today)} />}
               </View>}
               {section === 'foods' && <Button label="غذای دلخواه" icon="plus" onPress={() => setEditor({ kind: 'custom' })} />}
             </View>
@@ -135,63 +163,77 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
             </> : <View style={[sideCards && styles.columns]}>
               <View style={styles.mainColumn}>
                 {section === 'today' ? <>
+                  <WeekDays date={date} onChange={changeDay} compact={width < 420}
+                    marked={key => markedDays.has(key) ? 'دارای ثبت' : undefined} />
                   {plan.demo && <View style={[ui.row, styles.demoNotice]}>
-                    <Icon name="info" size={17} />
+                    <Icon name="info" size={16} />
                     <Txt size={13} color={colors.muted} style={{ flex: 1 }}>داده‌های نمونه فعال‌اند.</Txt>
                     <Button label="مدیریت نمونه‌ها" variant="outline" onPress={settings} />
                   </View>}
                   <Summary {...dailyTotals} netKcal={netKcal} plan={plan} wide={width >= 630} />
-                  {repeatableMeals.length > 0 && <View style={[ui.card, styles.quickActions]}>
-                    <View style={[ui.row, { gap: 8 }]}>
-                      <Icon name="repeat" size={17} />
-                      <Txt size={17} weight="bold" accessibilityRole="header">ثبت سریع</Txt>
-                    </View>
-                    <View style={[ui.row, { gap: 7, flexWrap: 'wrap' }]}>
-                      {repeatableMeals.map(meal => <Button key={meal.id} label={`تکرار آخرین ${meal.label}`}
-                        variant="light" onPress={() => setQuickMeal(meal)} />)}
-                    </View>
-                  </View>}
-                  <Activities key={dateKey(date)} date={date} today={today} onSettings={settings} onSaved={setMessage} />
-                  <SectionTitle title="وعده‌ها">
-                    <Button label="ثبت غذای دیگر" icon="plus" variant="light" onPress={() => setEditor({ kind: 'entry', mode: 'eaten' })} />
-                  </SectionTitle>
+                  <SectionTitle title="وعده‌ها" />
                 </> : <>
-                  <Week date={date} entries={plan.entries} onChange={setDate} compact={width < 420} />
-                  <SectionTitle title="برنامهٔ روز">
+                  <Week date={date} entries={plan.entries} onChange={changeDay} compact={width < 420} />
+                  <View accessibilityRole="tablist" style={[ui.row, styles.planViews]}>
+                    {planViews.map(view => <Pressable key={view.id} accessibilityRole="tab" accessibilityLabel={view.label}
+                      accessibilityState={{ selected: planView === view.id }} onPress={() => setPlanView(view.id)}
+                      style={[styles.planView, planView === view.id && styles.planViewSelected]}>
+                      <Txt size={14} weight={planView === view.id ? 'bold' : 'medium'} style={{ textAlign: 'center' }}>{view.label}</Txt>
+                    </Pressable>)}
+                  </View>
+                  {planView === 'report' && <WeeklyReport date={date} catalog={catalog} plan={plan} />}
+                  {planView === 'shopping' && <ShoppingList date={date} catalog={catalog} />}
+                  {planView === 'meals' && <SectionTitle title="برنامهٔ روز">
                     <Button label="کپی برنامهٔ روز" icon="copy" variant="light" disabled={!entries.some(entry => entry.planned !== undefined)}
                       onPress={() => setEditor({ kind: 'copy' })} />
-                  </SectionTitle>
+                  </SectionTitle>}
                 </>}
-                <View style={{ gap: 11 }}>
+                {(section === 'today' || planView === 'meals') && <View style={{ gap: 8 }}>
                   {meals.map(meal => {
                     const rows = entries.filter(entry => entry.meal === meal.id && (section === 'today' || entry.planned !== undefined))
+                    const expanded = section === 'plan' || openMeals.includes(meal.id)
+                    const status = mealStatus(rows)
                     return <View key={meal.id} style={[ui.card, styles.mealCard]}>
-                      <View style={[ui.row, { justifyContent: 'space-between', gap: 8 }]}>
+                      {section === 'today' ? <Pressable accessibilityRole="button"
+                        accessibilityLabel={`${meal.label}، ${status.label}`} aria-expanded={expanded}
+                        onPress={() => setOpenMeals(previous => expanded ? previous.filter(id => id !== meal.id) : [...previous, meal.id])}
+                        style={({ pressed }) => [ui.row, styles.mealHeading, pressed && styles.activeItem]}>
+                        <View style={styles.mealIcon}><Icon name={meal.icon} size={17} /></View>
+                        <Txt size={16} weight="bold" style={{ flex: 1 }}>{meal.label}</Txt>
+                        <View style={[ui.row, styles.status]}>
+                          <Icon name={status.icon} size={14} color={colors.muted} />
+                          <Txt size={12} color={colors.muted}>{status.label}</Txt>
+                        </View>
+                        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={17} />
+                      </Pressable> : <View style={[ui.row, styles.mealHeading]}>
                         <View style={[ui.row, { gap: 9 }]}>
                           <View style={styles.mealIcon}><Icon name={meal.icon} size={17} /></View>
                           <Txt size={17} weight="bold" accessibilityRole="header">{meal.label}</Txt>
                         </View>
                         {section === 'plan' && rows.length > 0 && <IconButton icon="plus" label={`افزودن غذا به ${meal.label}`}
                           onPress={() => setEditor({ kind: 'entry', mode: 'planned', meal: meal.id })} />}
-                      </View>
-                      {rows.map(entry => {
+                      </View>}
+                      {expanded && rows.map(entry => {
                         const food = catalog.find(item => item.id === entry.foodId)
                         if (!food) return null
                         return <MealRow key={entry.id} entry={section === 'plan' ? { ...entry, eaten: undefined } : entry} food={food}
                           stacked={width < 360} label={section === 'plan' ? 'ویرایش برنامه' : entry.eaten === undefined ? 'ثبت مصرف' : 'ویرایش مصرف'}
                           action={() => setEditor({ kind: 'entry', mode: section === 'plan' ? 'planned' : 'eaten', entry, food, meal: meal.id })} />
                       })}
-                      {!rows.length && <View style={[ui.row, { flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }]}>
-                        <Txt size={14} color={colors.muted}>{section === 'plan' ? 'غذایی در برنامه نیست.' : 'وعده‌ای برای نمایش نیست.'}</Txt>
-                        <Button label="افزودن غذا" icon="plus" variant="light"
+                      {expanded && (section === 'today' || !rows.length) && <View style={[ui.row, { flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }]}>
+                        {!rows.length && <Txt size={14} color={colors.muted}>غذایی برای نمایش نیست.</Txt>}
+                        <Button label={section === 'today' ? `ثبت غذا در ${meal.label}` : 'افزودن غذا'} icon="plus" variant="light"
                           onPress={() => setEditor({ kind: 'entry', mode: section === 'plan' ? 'planned' : 'eaten', meal: meal.id })} />
                       </View>}
                     </View>
                   })}
-                </View>
+                </View>}
+                {section === 'today' && !sideCards && <Activities key={day} date={date} today={today} onSettings={settings}
+                  onSaved={setMessage} onAdd={() => setNewActivity(true)} />}
               </View>
               {sideCards && <View style={styles.aside}>
-                <Week date={date} entries={plan.entries} onChange={setDate} compact />
+                <Activities key={day} date={date} today={today} onSettings={settings}
+                  onSaved={setMessage} onAdd={() => setNewActivity(true)} />
                 <View style={[ui.card, styles.goals]}>
                   <View style={[ui.row, { gap: 9 }]}><View style={styles.mealIcon}><Icon name="target" size={18} /></View>
                     <Txt accessibilityRole="header" size={17} weight="bold">اهداف روزانه</Txt>
@@ -208,16 +250,34 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
             </View>}
           </View>
         </ScrollView>
-        {!desktop && nav}
+        {!desktop && <View style={[ui.row, styles.mobileDock]}>
+          {section === 'today' && <Button label="ثبت" icon="plus" onPress={() => setRegisterOpen(true)} />}
+          {nav}
+        </View>}
       </View>
     </View>
     {!!message && <View pointerEvents="none" style={[styles.toast, { bottom: desktop ? 24 : 84 }]}>
       <Txt accessibilityRole="alert" color={colors.white} weight="bold">{message}</Txt>
     </View>}
+    {registerOpen && <RegisterSheet date={date} repeatable={repeatableMeals} allowActivity={!isFuture}
+      onClose={() => setRegisterOpen(false)}
+      onFood={() => { setRegisterOpen(false); setEditor({ kind: 'entry', mode: 'eaten' }) }}
+      onActivity={() => { setRegisterOpen(false); setNewActivity(true) }}
+      onRepeat={meal => { setRegisterOpen(false); setQuickMeal(meal) }} />}
+    {newActivity && <ActivityEditor state={{}} date={date} today={today} onClose={() => setNewActivity(false)} onSaved={setMessage} />}
     {quickMeal && quickEntries.length > 0 && <QuickMeal date={date} meal={quickMeal.id} label={quickMeal.label}
-      previous={quickEntries} catalog={catalog} onClose={() => setQuickMeal(undefined)} onSaved={setMessage} />}
-    {editor && <Editor state={editor} date={date} catalog={catalog} onClose={() => setEditor(undefined)} onSaved={setMessage} />}
+      previous={quickEntries} catalog={catalog} onClose={() => setQuickMeal(undefined)} onSaved={message => recordMeal(message, quickMeal.id)} />}
+    {editor && <Editor state={editor} date={date} catalog={catalog} onClose={() => setEditor(undefined)} onSaved={recordMeal} />}
   </SafeAreaView>
+}
+
+function mealStatus(entries: Entry[]) {
+  const logged = entries.filter(entry => entry.eaten !== undefined)
+  if (logged.length && entries.some(entry => entry.eaten === undefined)) return { label: 'بخشی ثبت شد', icon: 'clock' } as const
+  if (logged.length && logged.every(entry => entry.planned === undefined)) return { label: 'خارج از برنامه', icon: 'plus-circle' } as const
+  if (logged.length) return { label: 'ثبت شد', icon: 'check-circle' } as const
+  if (entries.length) return { label: 'در برنامه', icon: 'calendar' } as const
+  return { label: 'خالی', icon: 'circle' } as const
 }
 
 function Brand({ compact }: { compact?: boolean }) {
@@ -239,7 +299,8 @@ const styles = StyleSheet.create({
   navItem: { ...ui.row, paddingHorizontal: 13, minHeight: 50, borderRadius: 13, gap: 12 },
   activeItem: { backgroundColor: colors.tint },
   mobileHeader: { ...ui.row, backgroundColor: colors.paper, justifyContent: 'space-between', paddingHorizontal: 17, paddingVertical: 9, borderBottomWidth: 1, borderColor: colors.line },
-  mobileNav: { ...ui.row, backgroundColor: colors.paper, padding: 6, gap: 6, borderTopWidth: 1, borderColor: colors.line },
+  mobileDock: { backgroundColor: colors.paper, paddingHorizontal: 8, paddingVertical: 6, gap: 7, borderTopWidth: 1, borderColor: colors.line },
+  mobileNav: { ...ui.row, flex: 1, gap: 4 },
   mobileItem: { flex: 1, gap: 3, minHeight: 51, paddingVertical: 4, flexDirection: 'column', justifyContent: 'center' },
   scroll: { alignItems: 'center', paddingBottom: 28 },
   body: { width: '100%', maxWidth: 1160, gap: 21 },
@@ -250,7 +311,11 @@ const styles = StyleSheet.create({
   goals: { padding: 15, gap: 15 },
   mealCard: { padding: 13, gap: 7 },
   demoNotice: { gap: 8, paddingRight: 10 },
-  quickActions: { gap: 9, padding: 12 },
+  mealHeading: { minHeight: 46, gap: 8, borderRadius: 10 },
+  status: { gap: 4 },
+  planViews: { padding: 4, gap: 4, backgroundColor: colors.tint, borderRadius: 13 },
+  planView: { flex: 1, minHeight: 48, borderRadius: 10, paddingHorizontal: 5, justifyContent: 'center' },
+  planViewSelected: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1 },
   mealIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' },
   foodCard: { flexGrow: 1, padding: 14, gap: 12 },
   filter: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center' },

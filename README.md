@@ -2,8 +2,8 @@
 
 A Persian, right-to-left nutrition planner for Android. Built with Expo Router, React Native and TypeScript.
 
-- **Today** shows the meals and activities for a date and counts calories and protein from recorded portions. Activities can be logged separately or added to the daily schedule and checked off when completed. An unlogged meal can be started from the latest logged meal of the same type, with each portion editable before saving.
-- **Plan** organizes meals by day, allows edits and copies planned portions to another date.
+- **Today** has a persistent register button, a week strip with recorded-day indicators, and expandable meal status rows. It shows the meals and activities for a date and counts calories and protein from recorded portions. Activities can be logged separately or added to the daily schedule and checked off when completed. An unlogged meal can be started from the latest logged meal of the same type, with each portion editable before saving.
+- **Plan** organizes meals by day, copies planned portions, reports average nutrition across logged days and total activity minutes, and groups the week’s planned foods in a shopping checklist. Checked items are saved by week and planned quantity.
 - **Foods** searches the catalog of 42 foods, saves favorites and lets users enter their own foods. The picker shows recently consumed foods. Household portions convert to grams for storage and nutrition calculations.
 - **Settings** edits the daily calorie and protein targets and loads or clears demo records.
 
