@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { blankPlan, starterPlan, type Plan } from './model'
+import { blankPlan, type Plan } from './model'
+import { starterPlan } from './samples'
 
 const storageKey = 'nutriplan.v1'
 const PlanContext = createContext<{

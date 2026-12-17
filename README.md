@@ -2,10 +2,10 @@
 
 A Persian, right-to-left nutrition planner for Android. Built with Expo Router, React Native and TypeScript.
 
-- **Today** shows the meals and activities for a date and counts calories and protein from recorded portions. Activities can be logged separately or added to the daily schedule and checked off when completed.
+- **Today** shows the meals and activities for a date and counts calories and protein from recorded portions. Activities can be logged separately or added to the daily schedule and checked off when completed. An unlogged meal can be started from the latest logged meal of the same type, with each portion editable before saving.
 - **Plan** organizes meals by day, allows edits and copies planned portions to another date.
-- **Foods** searches the starter catalog and lets users enter their own foods.
-- **Settings** edits the daily calorie and protein targets and removes the demo entries.
+- **Foods** searches the catalog of 42 foods, saves favorites and lets users enter their own foods. The picker shows recently consumed foods. Household portions convert to grams for storage and nutrition calculations.
+- **Settings** edits the daily calorie and protein targets and loads or clears demo records.
 
 ## Build the Android APK
 
@@ -24,7 +24,7 @@ For development, use `npm run android`. TypeScript checks run with `npm run type
 
 ## Data
 
-The first launch includes sample entries. Nutrition values and initial targets are illustrative. Meals, custom foods, activities, activity schedules and targets are stored on the current device using AsyncStorage. There is no account or cross-device synchronization in this UI build. Supabase setup requires a project and a separate integration.
+The first launch includes sample past, current and upcoming days. Load or remove samples in Settings without replacing personal records. Nutrition values, household measures and initial targets are illustrative. Household portions and prepared dishes vary by recipe and serving size. Meals, custom foods, activities, activity schedules and targets are stored on the current device using AsyncStorage. There is no account or cross-device synchronization in this UI build. Supabase setup requires a project and a separate integration.
 
 Activity energy is estimated above rest using the current optional weight and typical adult activity intensity from the [Compendium of Physical Activities](https://pacompendium.com/). For custom activities you can enter active calories from a device. The calorie goal tracks food intake. The optional food-minus-activity total is shown separately.
 

@@ -6,7 +6,9 @@ import { Activities } from './activities'
 import { activityTotals } from './activity-model'
 import { FoodImage, MealRow, Summary, Week } from './cards'
 import { Editor, type EditorState } from './editor'
-import { addDays, dateKey, dateText, foods, meals, num, totals } from './model'
+import { FavoriteButton } from './food-controls'
+import { QuickMeal } from './quick-meal'
+import { addDays, dateKey, dateText, foodMatches, foods, lastMeal, meals, num, totals } from './model'
 import { usePlan } from './store'
 import { Button, colors, Field, Icon, IconButton, SectionTitle, Txt, ui } from './ui'
 
@@ -21,25 +23,43 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
   const desktop = width >= 1000
   const sideCards = width >= 1170 && section === 'today'
   const router = useRouter()
-  const { plan, storageError } = usePlan()
+  const { plan, setPlan, storageError } = usePlan()
   const [date, setDate] = useState(() => new Date())
   const [editor, setEditor] = useState<EditorState>()
+  const [quickMeal, setQuickMeal] = useState<(typeof meals)[number]>()
   const [message, setMessage] = useState('')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('همه')
   const today = new Date()
-  const isToday = dateKey(date) === dateKey(today)
+  const day = dateKey(date)
+  const isToday = day === dateKey(today)
+  const isFuture = day > dateKey(today)
   const catalog = [...foods, ...plan.customFoods]
-  const entries = plan.entries.filter(entry => entry.date === dateKey(date))
+  const entries = plan.entries.filter(entry => entry.date === day)
   const dailyTotals = totals(entries, catalog)
-  const activities = plan.activities.filter(entry => entry.date === dateKey(date))
+  const activities = plan.activities.filter(entry => entry.date === day)
   const activity = activityTotals(activities, plan.weightKg)
   const netKcal = activities.length > 0 && activity.unknown === 0 && entries.some(entry => entry.eaten !== undefined)
     ? Math.round(dailyTotals.kcal - activity.kcal) : undefined
   const current = navigation.find(item => item.id === section)!
-  const filtered = catalog.filter(food => food.name.replace(/ي/g, 'ی').includes(search.trim().replace(/ي/g, 'ی'))
-    && (category === 'همه' || food.category === category))
+  const filtered = catalog.filter(food => foodMatches(food, search)
+    && (category === 'همه' || (category === 'محبوب‌ها' ? plan.favoriteFoodIds.includes(food.id) : food.category === category)))
   const settings = () => setEditor({ kind: 'settings' })
+  const quickEntries = quickMeal ? lastMeal(plan.entries, quickMeal.id, day)
+    .filter(entry => catalog.some(food => food.id === entry.foodId)) : []
+
+  const repeatableMeals = section === 'today' && !isFuture ? meals.filter(meal =>
+    !entries.some(entry => entry.meal === meal.id && entry.eaten !== undefined)
+    && lastMeal(plan.entries, meal.id, day).some(entry => catalog.some(food => food.id === entry.foodId)),
+  ) : []
+
+  function toggleFavorite(id: string) {
+    setPlan(previous => ({
+      ...previous,
+      favoriteFoodIds: previous.favoriteFoodIds.includes(id)
+        ? previous.favoriteFoodIds.filter(foodId => foodId !== id) : [...previous.favoriteFoodIds, id],
+    }))
+  }
 
   useEffect(() => {
     if (!message) return
@@ -91,7 +111,7 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
             {section === 'foods' ? <>
               <Field label="جست‌وجوی غذا" placeholder="نام غذا را وارد کنید" value={search} onChangeText={setSearch} />
               <View style={[ui.row, { gap: 7, flexWrap: 'wrap' }]}>
-                {['همه', 'وعدهٔ اصلی', 'میان‌وعده', 'سفارشی'].map(item =>
+                {['همه', 'محبوب‌ها', 'وعدهٔ اصلی', 'میان‌وعده', 'سفارشی'].map(item =>
                   <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: item === category }}
                     onPress={() => setCategory(item)} style={[styles.filter, category === item && styles.activeItem]}>
                     <Txt weight="bold" size={14}>{item}</Txt>
@@ -106,15 +126,31 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
                       <Txt size={13} color={colors.muted}>در هر ۱۰۰ گرم</Txt>
                       <Txt size={13} color={colors.muted}>{num(food.kcal)} کیلوکالری · {num(food.protein)} گرم پروتئین</Txt>
                     </View>
+                    <FavoriteButton food={food} selected={plan.favoriteFoodIds.includes(food.id)} onPress={() => toggleFavorite(food.id)} />
                   </View>
                   <Button label="افزودن به برنامه" icon="plus" variant="light" onPress={() => setEditor({ kind: 'entry', mode: 'planned', food })} />
                 </View>)}
               </View>
-              {!filtered.length && <View style={[ui.card, { padding: 18 }]}><Txt>غذایی برای نمایش پیدا نشد.</Txt></View>}
+              {!filtered.length && <View style={[ui.card, { padding: 18 }]}><Txt>{category === 'محبوب‌ها' && !search.trim() ? 'برای افزودن غذای محبوب، روی قلب کنار آن بزنید.' : 'غذایی برای نمایش پیدا نشد.'}</Txt></View>}
             </> : <View style={[sideCards && styles.columns]}>
               <View style={styles.mainColumn}>
                 {section === 'today' ? <>
+                  {plan.demo && <View style={[ui.row, styles.demoNotice]}>
+                    <Icon name="info" size={17} />
+                    <Txt size={13} color={colors.muted} style={{ flex: 1 }}>داده‌های نمونه فعال‌اند.</Txt>
+                    <Button label="مدیریت نمونه‌ها" variant="outline" onPress={settings} />
+                  </View>}
                   <Summary {...dailyTotals} netKcal={netKcal} plan={plan} wide={width >= 630} />
+                  {repeatableMeals.length > 0 && <View style={[ui.card, styles.quickActions]}>
+                    <View style={[ui.row, { gap: 8 }]}>
+                      <Icon name="repeat" size={17} />
+                      <Txt size={17} weight="bold" accessibilityRole="header">ثبت سریع</Txt>
+                    </View>
+                    <View style={[ui.row, { gap: 7, flexWrap: 'wrap' }]}>
+                      {repeatableMeals.map(meal => <Button key={meal.id} label={`تکرار آخرین ${meal.label}`}
+                        variant="light" onPress={() => setQuickMeal(meal)} />)}
+                    </View>
+                  </View>}
                   <Activities key={dateKey(date)} date={date} today={today} onSettings={settings} onSaved={setMessage} />
                   <SectionTitle title="وعده‌ها">
                     <Button label="ثبت غذای دیگر" icon="plus" variant="light" onPress={() => setEditor({ kind: 'entry', mode: 'eaten' })} />
@@ -170,7 +206,6 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
                 </View>
               </View>}
             </View>}
-            {plan.demo && section === 'today' && <Txt color={colors.muted} size={13}>این برنامه با چند غذای نمونه شروع شده است.</Txt>}
           </View>
         </ScrollView>
         {!desktop && nav}
@@ -179,6 +214,8 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
     {!!message && <View pointerEvents="none" style={[styles.toast, { bottom: desktop ? 24 : 84 }]}>
       <Txt accessibilityRole="alert" color={colors.white} weight="bold">{message}</Txt>
     </View>}
+    {quickMeal && quickEntries.length > 0 && <QuickMeal date={date} meal={quickMeal.id} label={quickMeal.label}
+      previous={quickEntries} catalog={catalog} onClose={() => setQuickMeal(undefined)} onSaved={setMessage} />}
     {editor && <Editor state={editor} date={date} catalog={catalog} onClose={() => setEditor(undefined)} onSaved={setMessage} />}
   </SafeAreaView>
 }
@@ -211,7 +248,9 @@ const styles = StyleSheet.create({
   mainColumn: { flex: 1, gap: 18, minWidth: 0 },
   aside: { width: '30%', maxWidth: 320, gap: 15 },
   goals: { padding: 15, gap: 15 },
-  mealCard: { padding: 13, gap: 5 },
+  mealCard: { padding: 13, gap: 7 },
+  demoNotice: { gap: 8, paddingRight: 10 },
+  quickActions: { gap: 9, padding: 12 },
   mealIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' },
   foodCard: { flexGrow: 1, padding: 14, gap: 12 },
   filter: { backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center' },

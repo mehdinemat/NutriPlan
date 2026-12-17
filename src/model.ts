@@ -1,5 +1,6 @@
 import type { ImageSourcePropType } from 'react-native'
 import type { ActivityRoutine, LoggedActivity } from './activity-model'
+import { iranianFoods } from './iranian-foods'
 
 export const meals = [
   { id: 'breakfast', label: 'صبحانه', icon: 'sunrise' },
@@ -9,6 +10,7 @@ export const meals = [
 ] as const
 
 export type Meal = typeof meals[number]['id']
+export type Portion = { label: string; grams: number }
 export type Food = {
   id: string
   name: string
@@ -16,6 +18,7 @@ export type Food = {
   protein: number
   category: 'وعدهٔ اصلی' | 'میان‌وعده' | 'سفارشی'
   photo?: ImageSourcePropType
+  portions?: Portion[]
 }
 export type Entry = {
   id: string
@@ -28,6 +31,7 @@ export type Entry = {
 export type Plan = {
   entries: Entry[]
   customFoods: Food[]
+  favoriteFoodIds: string[]
   kcalGoal: number
   proteinGoal: number
   demo: boolean
@@ -41,11 +45,12 @@ export const foods: Food[] = [
   { id: 'oats', name: 'جو دوسر با میوه', kcal: 117, protein: 4, category: 'میان‌وعده', photo: require('../assets/foods/oats.jpg') },
   { id: 'chicken', name: 'مرغ گریل‌شده', kcal: 165, protein: 31, category: 'وعدهٔ اصلی', photo: require('../assets/foods/chicken.jpg') },
   { id: 'salad', name: 'سالاد سبزیجات', kcal: 42, protein: 2, category: 'وعدهٔ اصلی', photo: cover },
-  { id: 'apple', name: 'سیب', kcal: 52, protein: 0.3, category: 'میان‌وعده', photo: require('../assets/foods/apple.jpg') },
-  { id: 'rice', name: 'برنج پخته', kcal: 130, protein: 2.7, category: 'وعدهٔ اصلی' },
-  { id: 'lentils', name: 'عدسی', kcal: 116, protein: 9, category: 'وعدهٔ اصلی' },
-  { id: 'yogurt', name: 'ماست ساده', kcal: 61, protein: 3.5, category: 'میان‌وعده' },
-  { id: 'egg', name: 'تخم‌مرغ آب‌پز', kcal: 155, protein: 12.6, category: 'میان‌وعده' },
+  { id: 'apple', name: 'سیب', kcal: 52, protein: 0.3, portions: [{ label: 'عدد متوسط', grams: 180 }], category: 'میان‌وعده', photo: require('../assets/foods/apple.jpg') },
+  { id: 'rice', name: 'برنج پخته', kcal: 130, protein: 2.7, portions: [{ label: 'کفگیر', grams: 100 }, { label: 'قاشق غذاخوری', grams: 15 }], category: 'وعدهٔ اصلی' },
+  { id: 'lentils', name: 'عدسی', kcal: 116, protein: 9, portions: [{ label: 'کاسه', grams: 220 }], category: 'وعدهٔ اصلی' },
+  { id: 'yogurt', name: 'ماست ساده', kcal: 61, protein: 3.5, portions: [{ label: 'پیاله', grams: 150 }, { label: 'قاشق غذاخوری', grams: 15 }], category: 'میان‌وعده' },
+  { id: 'egg', name: 'تخم‌مرغ آب‌پز', kcal: 155, protein: 12.6, category: 'میان‌وعده', portions: [{ label: 'عدد', grams: 50 }] },
+  ...iranianFoods,
 ]
 
 export function dateKey(date: Date) {
@@ -77,20 +82,27 @@ export function newId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
 }
 
-export const blankPlan: Plan = { entries: [], customFoods: [], kcalGoal: 2000, proteinGoal: 75, demo: false, activities: [], routines: [] }
+export const blankPlan: Plan = {
+  entries: [], customFoods: [], favoriteFoodIds: [], kcalGoal: 2000, proteinGoal: 75, demo: false, activities: [], routines: [],
+}
 
-export function starterPlan(): Plan {
-  const date = dateKey(new Date())
-  return {
-    ...blankPlan,
-    demo: true,
-    entries: [
-      { id: 'sample-1', date, meal: 'breakfast', foodId: 'oats', planned: 250, eaten: 250 },
-      { id: 'sample-2', date, meal: 'lunch', foodId: 'chicken', planned: 180, eaten: 150 },
-      { id: 'sample-3', date, meal: 'dinner', foodId: 'salad', planned: 240 },
-      { id: 'sample-4', date, meal: 'snack', foodId: 'apple', planned: 150 },
-    ],
-  }
+export function foodMatches(food: Food, query: string) {
+  const normalize = (value: string) => value.toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/[\u064b-\u065f]/g, '').replace(/[\s\u200c\u200d-]/g, '')
+  return normalize(food.name).includes(normalize(query))
+}
+
+export function recentFoods(entries: Entry[], catalog: Food[], byDate: string) {
+  const byId = new Map(catalog.map(food => [food.id, food]))
+  const ids = new Set(entries.filter(entry => entry.date <= byDate && entry.eaten !== undefined)
+    .slice().reverse().sort((a, b) => b.date.localeCompare(a.date)).map(entry => entry.foodId))
+  return Array.from(ids).flatMap(id => byId.get(id) ?? []).slice(0, 6)
+}
+
+export function lastMeal(entries: Entry[], meal: Meal, before: string) {
+  const relevant = entries.filter(entry => entry.meal === meal && entry.date < before && entry.eaten !== undefined)
+  const latest = relevant.reduce((day, entry) => entry.date > day ? entry.date : day, '')
+  return relevant.filter(entry => entry.date === latest)
 }
 
 export function totals(entries: Entry[], catalog: Food[]) {

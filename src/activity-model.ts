@@ -39,7 +39,7 @@ export function activityTitle(activity: ActivityDetails) {
 export function activeCalories(details: ActivityDetails, weightKg?: number) {
   if (details.type === 'custom') return details.kcal
   const met = activityType(details.type).met
-  if (weightKg === undefined || met === undefined) return undefined
+  if (weightKg === undefined || met === undefined) return details.kcal
 
   // Subtract one MET so the estimate represents energy above rest.
   return Math.round((met - 1) * 3.5 * weightKg / 200 * details.minutes)

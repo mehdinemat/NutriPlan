@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native'
 import { FoodImage, Week } from './cards'
-import { addDays, dateKey, dateText, meals, newId, num, readNumber, type Entry, type Food, type Meal } from './model'
+import { FoodPicker, PortionInput, portionGrams } from './food-controls'
+import { clearSamples, loadSamples } from './samples'
+import { addDays, dateKey, dateText, meals, newId, readNumber, type Entry, type Food, type Meal } from './model'
 import { usePlan } from './store'
 import { Button, colors, Field, IconButton, Txt, ui } from './ui'
 
@@ -18,7 +20,8 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
   const [picked, setPicked] = useState(state.kind === 'entry' ? state.food : undefined)
   const [meal, setMeal] = useState<Meal>(state.kind === 'entry' ? state.meal ?? 'breakfast' : 'breakfast')
   const [amount, setAmount] = useState(String(state.kind === 'entry' && state.mode === 'planned' ? existing?.planned ?? 100 : existing?.eaten ?? existing?.planned ?? 100))
-  const [search, setSearch] = useState('')
+  const [unit, setUnit] = useState(0)
+  const [sampleAction, setSampleAction] = useState<'load' | 'clear'>()
   const [name, setName] = useState('')
   const [kcal, setKcal] = useState(state.kind === 'settings' ? String(plan.kcalGoal) : '')
   const [protein, setProtein] = useState(state.kind === 'settings' ? String(plan.proteinGoal) : '')
@@ -34,7 +37,7 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
 
   function save() {
     if (state.kind === 'entry') {
-      const grams = readNumber(amount)
+      const grams = picked ? portionGrams(picked, amount, unit) : NaN
       if (!picked || !Number.isFinite(grams) || grams <= 0 || grams > 10000) {
         setError('مقدار غذا را به گرم، بین ۰ و ۱۰٬۰۰۰ وارد کنید.')
         return
@@ -102,19 +105,16 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 13, paddingBottom: 4 }}>
           {state.kind === 'entry' && <>
             <Txt color={colors.muted}>{dateText(date, { weekday: "long", day: "numeric", month: "long" })}</Txt>
-            {!picked ? <>
-              <Field label="نام غذا" placeholder="مثلاً سیب" value={search} onChangeText={setSearch} />
-              {catalog.filter(food => food.name.includes(search.trim())).map(food =>
-                <Pressable key={food.id} accessibilityRole="button" onPress={() => setPicked(food)}
-                  style={[ui.row, { minHeight: 52, gap: 10, paddingHorizontal: 8, backgroundColor: colors.tint, borderRadius: 12 }]}>
-                  <FoodImage food={food} size={38} /><Txt weight="bold">{food.name}</Txt>
-                </Pressable>)}
-              {!catalog.some(food => food.name.includes(search.trim())) && <Txt>غذایی با این نام پیدا نشد.</Txt>}
-            </> : <>
+            {!picked ? <FoodPicker catalog={catalog} plan={plan} byDate={dateKey(date)} onPick={food => {
+              setPicked(food)
+              setAmount(String(food.portions?.[0]?.grams ?? 100))
+              setUnit(0)
+              setError('')
+            }} /> : <>
               <View style={[ui.row, { gap: 10 }]}>
                 <FoodImage food={picked} size={44} />
                 <Txt weight="bold" style={{ flex: 1 }}>{picked.name}</Txt>
-                {!existing && <Button label="تغییر غذا" variant="light" onPress={() => setPicked(undefined)} />}
+                {!existing && <Button label="تغییر غذا" variant="light" onPress={() => { setPicked(undefined); setError('') }} />}
               </View>
               <Txt size={14} weight="bold">وعده</Txt>
               <View style={[ui.row, { flexWrap: 'wrap', gap: 6 }]}>
@@ -124,10 +124,11 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
                   <Txt size={14} color={meal === item.id ? colors.white : colors.green}>{item.label}</Txt>
                 </Pressable>)}
               </View>
-              <Field label="مقدار (گرم)" inputMode="decimal" value={amount} onChangeText={setAmount} />
-              {readNumber(amount) > 0 && <Txt size={14} color={colors.muted}>
-                {num(Math.round(picked.kcal * readNumber(amount) / 100))} کیلوکالری · {num(picked.protein * readNumber(amount) / 100)} گرم پروتئین
-              </Txt>}
+              <PortionInput food={picked} amount={amount} unit={unit} onChange={(value, chosenUnit) => {
+                setAmount(value)
+                setUnit(chosenUnit)
+                setError('')
+              }} />
             </>}
           </>}
           {state.kind === 'copy' && <>
@@ -145,10 +146,25 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
               <Field label="وزن (کیلوگرم، اختیاری)" inputMode="decimal" placeholder="مثلاً ۷۰" value={weight} onChangeText={setWeight} />
               <Txt size={13} color={colors.muted}>از وزن فعلی برای تخمین کالری فعالیت‌های ثبت‌شده استفاده می‌شود.</Txt>
             </>}
-            {state.kind === 'settings' && plan.demo && <Button label="حذف داده‌های نمونه" variant="outline" onPress={() => {
-              setPlan(previous => ({ ...previous, demo: false, entries: previous.entries.filter(entry => !entry.id.startsWith('sample-')) }))
-              finish('داده‌های نمونه حذف شدند.')
-            }} />}
+            {state.kind === 'settings' && <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10 }}>
+              <Txt accessibilityRole="header" weight="bold">داده‌های نمونه</Txt>
+              <Txt size={13} color={colors.muted}>چند روز وعده و فعالیت آزمایشی برای دیدن بخش‌های برنامه.</Txt>
+              {sampleAction ? <>
+                <Txt size={14}>{sampleAction === 'load'
+                  ? 'نمونه‌های قبلی با نمونه‌های جدید جایگزین می‌شوند. وعده‌ها و فعالیت‌های شخصی باقی می‌مانند.'
+                  : 'فقط وعده‌ها و فعالیت‌های نمونه حذف می‌شوند.'}</Txt>
+                <Button label={sampleAction === 'load' ? 'تأیید بارگذاری نمونه‌ها' : 'تأیید حذف نمونه‌ها'} variant="light" onPress={() => {
+                  const today = new Date()
+                  setPlan(previous => sampleAction === 'load' ? loadSamples(previous, today) : clearSamples(previous))
+                  finish(sampleAction === 'load' ? 'داده‌های نمونه بارگذاری شدند.' : 'داده‌های نمونه حذف شدند.')
+                }} />
+                <Button label="انصراف" variant="outline" onPress={() => setSampleAction(undefined)} />
+              </> : <>
+                <Button label="بارگذاری داده‌های نمونه" icon="download" variant="outline" onPress={() => setSampleAction('load')} />
+                {plan.demo && <Button label="حذف داده‌های نمونه" variant="outline" onPress={() => setSampleAction('clear')} />}
+              </>}
+            </View>}
+
           </>}
           {!!error && <Txt accessibilityRole="alert" color="#a03328">{error}</Txt>}
         </ScrollView>
