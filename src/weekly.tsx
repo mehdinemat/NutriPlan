@@ -1,113 +1,211 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
-import { dateKey, dateText, num, totals, weekOf, type Food, type Plan } from './model'
+import { Pressable, View } from 'react-native'
+import { dateKey, dateText, num, totals, waterFor, weekOf, type Food, type Plan } from './model'
 import { usePlan } from './store'
-import { Button, colors, Icon, SectionTitle, Txt, ui } from './ui'
+import { pulse } from './device'
+import { Hint, Icon, SectionTitle, Segments, Txt, useUI, type IconName } from './ui'
 
-export function WeeklyReport({ date, catalog, plan }: { date: Date; catalog: Food[]; plan: Plan }) {
-  const [detail, setDetail] = useState(false)
-  const days = weekOf(date)
-  const knownFoods = new Set(catalog.map(food => food.id))
-  const daily = days.map(day => {
+function weekData(plan: Plan, date: Date, catalog: Food[]) {
+  return weekOf(date).map((day) => {
     const key = dateKey(day)
-    const entries = plan.entries.filter(entry => entry.date === key && entry.eaten !== undefined && knownFoods.has(entry.foodId))
-    const nutrition = entries.length ? totals(entries, catalog) : undefined
-    const activeMinutes = plan.activities.filter(entry => entry.date === key).reduce((sum, entry) => sum + entry.minutes, 0)
-    return { day, nutrition, activeMinutes }
+    const entries = plan.entries.filter((e) => e.date === key && e.eaten !== undefined)
+    const data = totals(entries, catalog)
+    const activity = plan.activities.filter((e) => e.date === key).reduce((n, e) => n + e.minutes, 0)
+    return {
+      day,
+      key,
+      values: [
+        entries.length ? Math.round(data.kcal) : undefined,
+        activity || undefined,
+        waterFor(plan, key) || undefined,
+        entries.length ? data.protein : undefined,
+      ],
+    }
   })
-  const logged = daily.flatMap(day => day.nutrition ?? [])
-  const average = (field: 'kcal' | 'protein') =>
-    logged.length ? num(Math.round(logged.reduce((sum, day) => sum + day[field], 0) / logged.length)) : '—'
-  const minutes = daily.reduce((sum, day) => sum + day.activeMinutes, 0)
-  return <View style={{ gap: 12 }}>
-    <SectionTitle title="خلاصهٔ هفتگی" />
-    <View style={[ui.card, styles.panel]}>
-      <View style={[ui.row, styles.metricRow]}>
-        <Metric label="میانگین کالری" value={average('kcal')} unit="کیلوکالری" />
-        <Metric label="میانگین پروتئین" value={average('protein')} unit="گرم" />
-        <Metric label="فعالیت ثبت‌شده" value={num(minutes)} unit="دقیقه" />
+}
+const labels = ['کالری', 'فعالیت', 'آب', 'پروتئین']
+const units = ['کیلوکالری', 'دقیقه', 'لیوان', 'گرم']
+const icons: IconName[] = ['zap', 'activity', 'droplet', 'coffee']
+const when = (date: Date) => dateText(date, { weekday: 'long', day: 'numeric', month: 'long' })
+function format(value: number | undefined, i: number) {
+  return value == null ? '—' : num(value) + ' ' + units[i]
+}
+export function weekText(plan: Plan, date: Date, catalog: Food[]) {
+  return weekData(plan, date, catalog)
+    .map(({ day, values }) => when(day) + ' · ' + values.map(format).join(' · '))
+    .join('\n')
+}
+export function WeeklyReport({
+  date,
+  catalog,
+  plan,
+  onChange,
+  showDay,
+}: {
+  date: Date
+  catalog: Food[]
+  plan: Plan
+  onChange: (day: Date) => void
+  showDay: () => void
+}) {
+  const [index, setIndex] = useState(0)
+  const { ui, colors } = useUI()
+  const week = weekData(plan, date, catalog)
+  const recorded = week.flatMap((x) => x.values[index] ?? [])
+  const sum = recorded.reduce((n, x) => n + x, 0)
+  const max = Math.max(1, ...recorded)
+  const selected = week.find((d) => d.key === dateKey(date))!
+  return (
+    <>
+      <Segments labels={labels} value={index} select={setIndex} />
+      <View style={[ui.card, { padding: 16 }]}>
+        <View style={ui.between}>
+          <Hint>میانگین روزانه</Hint>
+          <Hint>{num(recorded.length)} روز ثبت شده</Hint>
+        </View>
+        <View style={[ui.row, { gap: 10 }]}>
+          <Txt weight="extra" size={40}>
+            {recorded.length ? num(Math.round(sum / recorded.length)) : '—'}
+          </Txt>
+          <Hint>{units[index]}</Hint>
+        </View>
+        <View style={[ui.row, { alignItems: 'flex-end', marginTop: 8 }]}>
+          {week.map(({ key, day, values }, i) => {
+            const active = key === selected.key
+            const v = values[index]
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={when(day) + '، ' + format(v, index)}
+                onPress={() => onChange(day)}
+                style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: 208, gap: 8 }}
+              >
+                <Txt size={11} numberOfLines={1} adjustsFontSizeToFit>
+                  {v === undefined ? '—' : num(Math.round(v))}
+                </Txt>
+                <View
+                  style={{
+                    width: '64%',
+                    borderRadius: 9,
+                    height: v ? Math.max(4, (148 * v) / max) : 4,
+                    backgroundColor: active ? colors.green : v ? '#a1debe' : colors.line,
+                  }}
+                />
+                <Txt size={13} weight={active ? 'extra' : 'medium'} color={active ? colors.green : colors.ink}>
+                  {['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'][i]}
+                </Txt>
+              </Pressable>
+            )
+          })}
+        </View>
+        {index === 1 && <Hint>مجموع فعالیت این هفته · {num(sum)} دقیقه</Hint>}
       </View>
-      <Txt size={14} color={colors.muted}>{logged.length > 0
-        ? `میانگین بر اساس ${num(logged.length)} روز با ثبت غذا از ۷ روز هفته.`
-        : 'هنوز غذایی در این هفته ثبت نشده است.'}</Txt>
-      <Button label={detail ? 'بستن جزئیات روزها' : 'جزئیات روزها'} icon={detail ? 'chevron-up' : 'chevron-down'}
-        variant="outline" onPress={() => setDetail(value => !value)} />
-      {detail && daily.map(({ day, nutrition, activeMinutes }) => <View key={dateKey(day)} style={styles.detailRow}>
-        <Txt size={15} weight="bold">{dateText(day, { weekday: 'long', month: 'long', day: 'numeric' })}</Txt>
-        <Txt size={13} color={colors.muted}>{nutrition
-          ? `${num(Math.round(nutrition.kcal))} کیلوکالری · ${num(nutrition.protein)} گرم پروتئین`
-          : 'غذایی ثبت نشده'}</Txt>
-        <Txt size={13} color={colors.muted}>{activeMinutes ? `${num(activeMinutes)} دقیقه فعالیت` : 'فعالیتی ثبت نشده'}</Txt>
-      </View>)}
-    </View>
-  </View>
+      <SectionTitle title={when(date)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="نمایش روز"
+          style={[ui.row, { minHeight: 44 }]}
+          onPress={showDay}
+        >
+          <Txt weight="bold" size={13} color={colors.green}>
+            نمایش روز
+          </Txt>
+          <Icon name="chevron-left" size={16} />
+        </Pressable>
+      </SectionTitle>
+      <View style={[ui.card, { paddingHorizontal: 14 }]}>
+        {labels.map((label, i) => (
+          <View key={label} style={[ui.line, { minHeight: 67 }]}>
+            <Icon name={icons[i]} />
+            <Txt style={{ flex: 1 }}>{i === 0 ? 'کالری دریافتی' : label}</Txt>
+            <Txt weight="bold">{format(selected.values[i], i)}</Txt>
+          </View>
+        ))}
+      </View>
+    </>
+  )
 }
 
-function Metric({ label, value, unit }: { label: string; value: string; unit: string }) {
-  return <View style={styles.metric}>
-    <Txt size={12} color={colors.muted}>{label}</Txt>
-    <Txt size={20} weight="extra">{value}</Txt>
-    <Txt size={12} color={colors.muted}>{unit}</Txt>
-  </View>
-}
-
-export function ShoppingList({ date, catalog }: { date: Date; catalog: Food[] }) {
-  const { plan, setPlan } = usePlan()
+export function shoppingItems(plan: Plan, date: Date, catalog: Food[]) {
   const days = weekOf(date).map(dateKey)
   const dates = new Set(days)
   const weekKey = days[0]
   const quantities = new Map<string, number>()
   for (const entry of plan.entries) {
-    if (dates.has(entry.date) && entry.planned !== undefined) {
+    if (dates.has(entry.date) && entry.planned !== undefined)
       quantities.set(entry.foodId, (quantities.get(entry.foodId) ?? 0) + entry.planned)
-    }
   }
-  const items = catalog.filter(food => quantities.has(food.id))
-    .map(food => ({ food, grams: Math.round(quantities.get(food.id)! * 100) / 100 }))
+  const items = catalog
+    .filter((food) => quantities.has(food.id))
+    .map((food) => ({ food, grams: Math.round(quantities.get(food.id)! * 100) / 100 }))
     .sort((a, b) => a.food.name.localeCompare(b.food.name, 'fa'))
-  const checks = plan.shoppingChecks[weekKey] ?? {}
+  return { weekKey, items, checks: plan.shoppingChecks[weekKey] ?? {} }
+}
+export function ShoppingList({ date, catalog }: { date: Date; catalog: Food[] }) {
+  const { plan, setPlan } = usePlan()
+  const { colors, ui } = useUI()
+  const { items, weekKey, checks } = shoppingItems(plan, date, catalog)
   const count = items.filter(({ food, grams }) => checks[food.id] === grams).length
-
   function toggle(foodId: string, grams: number) {
-    setPlan(previous => {
+    pulse()
+    setPlan((previous) => {
       const week = { ...previous.shoppingChecks[weekKey] }
       if (week[foodId] === grams) delete week[foodId]
       else week[foodId] = grams
       return { ...previous, shoppingChecks: { ...previous.shoppingChecks, [weekKey]: week } }
     })
   }
-
-  return <View style={{ gap: 12 }}>
-    <SectionTitle title="لیست خرید هفته" />
-    <View style={[ui.card, styles.panel]}>
-      {items.length > 0 ? <>
-        <View style={[ui.row, styles.shoppingSummary]}>
-          <Icon name="shopping-bag" />
-          <View style={{ flex: 1 }}>
-            <Txt weight="bold">{num(count)} از {num(items.length)} مورد تهیه شده</Txt>
-            <Txt size={13} color={colors.muted}>مقادیر از وعده‌های برنامهٔ این هفته جمع شده‌اند.</Txt>
-          </View>
+  if (!items.length) return <Hint>با افزودن غذا به برنامهٔ این هفته، لیست خرید ساخته می‌شود.</Hint>
+  return (
+    <>
+      <View style={{ padding: 19, gap: 12, borderRadius: 26, backgroundColor: colors.pine }}>
+        <View style={ui.between}>
+          <Txt color="white" weight="extra" size={19}>
+            خرید این هفته
+          </Txt>
+          <Icon name="shopping-bag" color="white" size={26} />
         </View>
+        <Txt color="white">
+          {num(count)} از {num(items.length)} مورد تهیه شده
+        </Txt>
+        <View style={{ height: 6, borderRadius: 6, backgroundColor: '#386257', alignItems: 'flex-end' }}>
+          <View
+            style={{
+              height: 6,
+              borderRadius: 6,
+              backgroundColor: colors.lime,
+              width: `${(count * 100) / items.length}%`,
+            }}
+          />
+        </View>
+      </View>
+      <SectionTitle title="مواد غذایی و غذاهای آماده" />
+      <View style={[ui.card, { paddingHorizontal: 14 }]}>
         {items.map(({ food, grams }) => {
           const checked = checks[food.id] === grams
-          return <Pressable accessibilityRole="checkbox" accessibilityLabel={`${food.name}، ${num(grams)} گرم`}
-            aria-checked={checked} key={food.id} onPress={() => toggle(food.id, grams)}
-            style={({ pressed }) => [ui.row, styles.shoppingRow, (checked || pressed) && { backgroundColor: colors.tint }]}>
-            <Icon name={checked ? 'check-square' : 'square'} size={21} />
-            <Txt weight="bold" style={{ flex: 1 }}>{food.name}</Txt>
-            <Txt size={13} color={colors.muted}>{num(grams)} گرم</Txt>
-          </Pressable>
+          return (
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityLabel={food.name + '، ' + num(grams) + ' گرم'}
+              accessibilityState={{ checked }}
+              key={food.id}
+              onPress={() => toggle(food.id, grams)}
+              style={[ui.line, { minHeight: 66 }]}
+            >
+              <Icon name={checked ? 'check-square' : 'square'} size={23} />
+              <Txt
+                color={checked ? colors.muted : colors.ink}
+                style={{ flex: 1, textDecorationLine: checked ? 'line-through' : 'none' }}
+              >
+                {food.name}
+              </Txt>
+              <Hint>{num(grams)} گرم</Hint>
+            </Pressable>
+          )
         })}
-      </> : <Txt color={colors.muted}>با افزودن غذا به برنامهٔ این هفته، لیست خرید ساخته می‌شود.</Txt>}
-    </View>
-  </View>
+      </View>
+    </>
+  )
 }
-
-const styles = StyleSheet.create({
-  panel: { padding: 14, gap: 11 },
-  metricRow: { gap: 6, alignItems: 'stretch' },
-  metric: { flex: 1, paddingHorizontal: 7, paddingVertical: 9, backgroundColor: colors.tint, borderRadius: 10 },
-  detailRow: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8, gap: 3 },
-  shoppingSummary: { padding: 10, gap: 9, backgroundColor: colors.tint, borderRadius: 10 },
-  shoppingRow: { paddingHorizontal: 8, paddingVertical: 8, minHeight: 50, gap: 9, borderRadius: 10 },
-})
