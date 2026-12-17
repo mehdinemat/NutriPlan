@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from 'react-native'
+import type { ActivityRoutine, LoggedActivity } from './activity-model'
 
 export const meals = [
   { id: 'breakfast', label: 'صبحانه', icon: 'sunrise' },
@@ -30,6 +31,9 @@ export type Plan = {
   kcalGoal: number
   proteinGoal: number
   demo: boolean
+  activities: LoggedActivity[]
+  routines: ActivityRoutine[]
+  weightKg?: number
 }
 
 export const cover = require('../assets/foods/salad.jpg')
@@ -73,7 +77,7 @@ export function newId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
 }
 
-export const blankPlan: Plan = { entries: [], customFoods: [], kcalGoal: 2000, proteinGoal: 75, demo: false }
+export const blankPlan: Plan = { entries: [], customFoods: [], kcalGoal: 2000, proteinGoal: 75, demo: false, activities: [], routines: [] }
 
 export function starterPlan(): Plan {
   const date = dateKey(new Date())

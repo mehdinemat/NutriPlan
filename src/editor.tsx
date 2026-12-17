@@ -22,6 +22,7 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
   const [name, setName] = useState('')
   const [kcal, setKcal] = useState(state.kind === 'settings' ? String(plan.kcalGoal) : '')
   const [protein, setProtein] = useState(state.kind === 'settings' ? String(plan.proteinGoal) : '')
+  const [weight, setWeight] = useState(plan.weightKg === undefined ? '' : String(plan.weightKg))
   const [destination, setDestination] = useState(addDays(date, 1))
   const [error, setError] = useState('')
 
@@ -71,8 +72,13 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
     }
 
     if (goals) {
-      setPlan(previous => ({ ...previous, kcalGoal: energy, proteinGoal: grams }))
-      finish('اهداف روزانه ذخیره شدند.')
+      const weightKg = weight.trim() ? readNumber(weight) : undefined
+      if (weightKg !== undefined && (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 500)) {
+        setError('وزن را بین ۲۰ و ۵۰۰ کیلوگرم وارد کنید.')
+        return
+      }
+      setPlan(previous => ({ ...previous, kcalGoal: energy, proteinGoal: grams, weightKg }))
+      finish('تنظیمات ذخیره شدند.')
     } else {
       if (!name.trim()) {
         setError('نام غذا را وارد کنید.')
@@ -135,6 +141,10 @@ export function Editor({ state, date, catalog, onClose, onSaved }: {
             </>}
             <Field label={state.kind === 'settings' ? 'هدف کالری روزانه (کیلوکالری)' : 'انرژی (کیلوکالری)'} inputMode="decimal" value={kcal} onChangeText={setKcal} />
             <Field label={state.kind === 'settings' ? 'هدف پروتئین روزانه (گرم)' : 'پروتئین (گرم)'} inputMode="decimal" value={protein} onChangeText={setProtein} />
+            {state.kind === 'settings' && <>
+              <Field label="وزن (کیلوگرم، اختیاری)" inputMode="decimal" placeholder="مثلاً ۷۰" value={weight} onChangeText={setWeight} />
+              <Txt size={13} color={colors.muted}>از وزن فعلی برای تخمین کالری فعالیت‌های ثبت‌شده استفاده می‌شود.</Txt>
+            </>}
             {state.kind === 'settings' && plan.demo && <Button label="حذف داده‌های نمونه" variant="outline" onPress={() => {
               setPlan(previous => ({ ...previous, demo: false, entries: previous.entries.filter(entry => !entry.id.startsWith('sample-')) }))
               finish('داده‌های نمونه حذف شدند.')

@@ -9,7 +9,7 @@ export function FoodImage({ food, size = 56 }: { food: Food; size?: number }) {
   return <View style={[dimensions, { backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }]}><Icon name="coffee" /></View>
 }
 
-export function Summary({ kcal, protein, plan, wide }: { kcal: number; protein: number; plan: Plan; wide: boolean }) {
+export function Summary({ kcal, protein, netKcal, plan, wide }: { kcal: number; protein: number; netKcal?: number; plan: Plan; wide: boolean }) {
   return <View style={[styles.hero, wide && styles.heroWide]}>
     {wide && <Image source={cover} style={styles.heroImage} accessibilityIgnoresInvertColors />}
     {wide && <LinearGradient colors={['#203f3000', '#203f30']} locations={[0, 0.92]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.heroFade} />}
@@ -22,6 +22,11 @@ export function Summary({ kcal, protein, plan, wide }: { kcal: number; protein: 
         <Progress name="کالری" value={Math.round(kcal)} goal={plan.kcalGoal} unit="کیلوکالری" />
         <Progress name="پروتئین" value={protein} goal={plan.proteinGoal} unit="گرم" />
       </View>
+      {netKcal !== undefined && <View style={[ui.row, { flexWrap: 'wrap', justifyContent: 'space-between', gap: 6,
+        borderTopWidth: 1, borderTopColor: '#ffffff32', paddingTop: 10 }]}>
+        <Txt color={colors.white} size={13}>کالری غذا پس از کسر فعالیت</Txt>
+        <Txt color={colors.lime} weight="bold" size={14}>حدود {num(netKcal)} کیلوکالری</Txt>
+      </View>}
     </View>
   </View>
 }

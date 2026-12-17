@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { starterPlan, type Plan } from './model'
+import { blankPlan, starterPlan, type Plan } from './model'
 
 const storageKey = 'nutriplan.v1'
 const PlanContext = createContext<{
@@ -18,7 +18,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     let active = true
     AsyncStorage.getItem(storageKey).then(value => {
       if (!active) return
-      if (value) setPlan(JSON.parse(value) as Plan)
+      if (value) setPlan({ ...blankPlan, ...JSON.parse(value) as Partial<Plan> })
       setReady(true)
     }).catch(() => {
       if (active) {

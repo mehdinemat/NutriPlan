@@ -2,6 +2,8 @@ import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { Activities } from './activities'
+import { activityTotals } from './activity-model'
 import { FoodImage, MealRow, Summary, Week } from './cards'
 import { Editor, type EditorState } from './editor'
 import { addDays, dateKey, dateText, foods, meals, num, totals } from './model'
@@ -30,6 +32,10 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
   const catalog = [...foods, ...plan.customFoods]
   const entries = plan.entries.filter(entry => entry.date === dateKey(date))
   const dailyTotals = totals(entries, catalog)
+  const activities = plan.activities.filter(entry => entry.date === dateKey(date))
+  const activity = activityTotals(activities, plan.weightKg)
+  const netKcal = activities.length > 0 && activity.unknown === 0 && entries.some(entry => entry.eaten !== undefined)
+    ? Math.round(dailyTotals.kcal - activity.kcal) : undefined
   const current = navigation.find(item => item.id === section)!
   const filtered = catalog.filter(food => food.name.replace(/ي/g, 'ی').includes(search.trim().replace(/ي/g, 'ی'))
     && (category === 'همه' || food.category === category))
@@ -108,7 +114,8 @@ export function Dashboard({ section }: { section: typeof navigation[number]['id'
             </> : <View style={[sideCards && styles.columns]}>
               <View style={styles.mainColumn}>
                 {section === 'today' ? <>
-                  <Summary {...dailyTotals} plan={plan} wide={width >= 630} />
+                  <Summary {...dailyTotals} netKcal={netKcal} plan={plan} wide={width >= 630} />
+                  <Activities key={dateKey(date)} date={date} today={today} onSettings={settings} onSaved={setMessage} />
                   <SectionTitle title="وعده‌ها">
                     <Button label="ثبت غذای دیگر" icon="plus" variant="light" onPress={() => setEditor({ kind: 'entry', mode: 'eaten' })} />
                   </SectionTitle>
