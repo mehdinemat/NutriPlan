@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "NutriPlan",
+    "slug": "nutriplan",
+    "scheme": "nutriplan",
+    "version": "0.1.0",
+    "userInterfaceStyle": "light",
+    "orientation": "portrait",
+    "plugins": [
+      "expo-router"
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.nutriplan.app",
+      "versionCode": 1
+    }
+  }
+}
