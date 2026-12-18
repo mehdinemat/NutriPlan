@@ -11,6 +11,7 @@ export function RegisterSheet({
   date,
   repeatable,
   allowActivity,
+  onTemplates,
   onFood,
   onCamera,
   onWater,
@@ -21,6 +22,7 @@ export function RegisterSheet({
   date: Date
   repeatable: readonly Meal[]
   allowActivity: boolean
+  onTemplates?: () => void
   onFood: () => void
   onCamera: () => void
   onWater: () => void
@@ -69,6 +71,7 @@ export function RegisterSheet({
               </Pressable>
             ))}
           </View>
+          {onTemplates && <Button label="وعده‌های همیشگی" variant="light" onPress={onTemplates} />}
           {allowActivity && repeatable.length > 0 && (
             <Button label="تکرار یک وعده قبلی" icon="rotate-ccw" variant="light" onPress={() => setRepeat(true)} />
           )}

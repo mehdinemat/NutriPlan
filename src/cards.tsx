@@ -82,7 +82,15 @@ function Ring({ value, size }: { value: number; size: number }) {
   )
 }
 
-export function Summary({ data, onPress }: { data: ReturnType<typeof totals>; onPress: () => void }) {
+export function Summary({
+  data,
+  onPress,
+  compactDetails,
+}: {
+  data: ReturnType<typeof totals>
+  onPress: () => void
+  compactDetails?: boolean
+}) {
   const { plan } = usePlan()
   const { colors, ui } = useUI()
   const compact = useWindowDimensions().width < 366
@@ -118,38 +126,43 @@ export function Summary({ data, onPress }: { data: ReturnType<typeof totals>; on
         </View>
         <Ring value={(data.kcal * 100) / plan.kcalGoal} size={compact ? 98 : 116} />
       </View>
-      <View
-        style={[ui.row, { gap: compact ? 9 : 17, borderTopWidth: 1, borderTopColor: '#ffffff29', paddingTop: 13 }]}
-      >
-        {['پروتئین', 'کربوهیدرات', 'چربی'].map((label, i) => (
-          <View key={label} style={{ flex: 1 }}>
-            <Txt color="#d4e6df" size={13}>
-              {label}
-            </Txt>
-            <Txt color="white" weight="bold">
-              {data.incomplete && i > 0 ? 'نامشخص' : num(Math.round(values[i])) + ' گرم'}
-            </Txt>
-            <View
-              style={{
-                height: 5,
-                borderRadius: 4,
-                marginTop: 8,
-                backgroundColor: '#386257',
-                alignItems: 'flex-end',
-              }}
-            >
+      {!compactDetails && (
+        <View
+          style={[
+            ui.row,
+            { gap: compact ? 9 : 17, borderTopWidth: 1, borderTopColor: '#ffffff29', paddingTop: 13 },
+          ]}
+        >
+          {['پروتئین', 'کربوهیدرات', 'چربی'].map((label, i) => (
+            <View key={label} style={{ flex: 1 }}>
+              <Txt color="#d4e6df" size={13}>
+                {label}
+              </Txt>
+              <Txt color="white" weight="bold">
+                {data.incomplete && i > 0 ? 'نامشخص' : num(Math.round(values[i])) + ' گرم'}
+              </Txt>
               <View
                 style={{
-                  width: `${data.incomplete && i > 0 ? 0 : Math.min(100, (values[i] * 100) / goals[i])}%`,
-                  backgroundColor: ['#bcf283', '#ffc184', '#acbeff'][i],
                   height: 5,
                   borderRadius: 4,
+                  marginTop: 8,
+                  backgroundColor: '#386257',
+                  alignItems: 'flex-end',
                 }}
-              />
+              >
+                <View
+                  style={{
+                    width: `${data.incomplete && i > 0 ? 0 : Math.min(100, (values[i] * 100) / goals[i])}%`,
+                    backgroundColor: ['#bcf283', '#ffc184', '#acbeff'][i],
+                    height: 5,
+                    borderRadius: 4,
+                  }}
+                />
+              </View>
             </View>
-          </View>
-        ))}
-      </View>
+          ))}
+        </View>
+      )}
     </Pressable>
   )
 }

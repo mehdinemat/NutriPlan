@@ -1,8 +1,12 @@
 import { NativeModules, PermissionsAndroid, Platform, Share } from 'react-native'
 
-const native = NativeModules.NutriDevice as
+export const native = NativeModules.NutriDevice as
   | undefined
   | {
+      scanBarcode(): Promise<string | null>
+      exportBackup(state: string, password: string, photos: boolean): Promise<string | null>
+      openBackup(password: string): Promise<string | null>
+      restoreBackup(): Promise<string>
       camera(): Promise<string | null>
       discard(uri: string): void
       pulse(): void

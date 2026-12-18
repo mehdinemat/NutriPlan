@@ -126,26 +126,28 @@ export function PortionInput({
     <View style={{ gap: 8 }}>
       {!!food.portions?.length && (
         <View style={[ui.row, { gap: 6, flexWrap: 'wrap' }]}>
-          {['گرم', ...food.portions.map((portion) => portion.label)].map((label, index) => (
-            <Pressable
-              key={label}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityState={{ selected: unit === index }}
-              style={[styles.unit, unit === index && styles.active]}
-              onPress={() => {
-                if (unit !== index)
-                  onChange(
-                    index === 0 && Number.isFinite(grams) ? String(grams) : index === 0 ? '100' : '1',
-                    index,
-                  )
-              }}
-            >
-              <Txt size={14} weight={unit === index ? 'bold' : 'medium'}>
-                {label}
-              </Txt>
-            </Pressable>
-          ))}
+          {['گرم', ...food.portions.map((portion) => portion.label)].map((label, index) =>
+            food.virtualPortions && index === 0 ? null : (
+              <Pressable
+                key={label}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: unit === index }}
+                style={[styles.unit, unit === index && styles.active]}
+                onPress={() => {
+                  if (unit !== index)
+                    onChange(
+                      index === 0 && Number.isFinite(grams) ? String(grams) : index === 0 ? '100' : '1',
+                      index,
+                    )
+                }}
+              >
+                <Txt size={14} weight={unit === index ? 'bold' : 'medium'}>
+                  {label}
+                </Txt>
+              </Pressable>
+            ),
+          )}
         </View>
       )}
       <View style={[ui.between, ui.card, { padding: 12 }]}>
@@ -169,7 +171,7 @@ export function PortionInput({
           }
         />
       </View>
-      {selected && (
+      {selected && !food.virtualPortions && (
         <Txt size={13} color={colors.muted}>
           هر {selected.label} حدود {num(selected.grams)} گرم
           {Number.isFinite(grams) && grams > 0 ? ` · مقدار انتخابی حدود ${num(grams)} گرم` : ''}

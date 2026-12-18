@@ -1,3 +1,4 @@
+import { emptyKitchen, type Kitchen, type Template } from './kitchen-model'
 import type { ImageSourcePropType } from 'react-native'
 import type { ActivityRoutine, LoggedActivity } from './activity-model'
 import { iranianFoods } from './iranian-foods'
@@ -21,6 +22,10 @@ export type Food = {
   category: 'وعدهٔ اصلی' | 'میان‌وعده' | 'سفارشی'
   photo?: ImageSourcePropType
   portions?: Portion[]
+  source?: 'recipe' | 'label'
+  barcode?: string
+  packGrams?: number
+  virtualPortions?: boolean
 }
 export type Entry = {
   id: string
@@ -30,6 +35,7 @@ export type Entry = {
   planned?: number
   eaten?: number
   photoUri?: string
+  nutrition?: Pick<Food, 'kcal' | 'protein' | 'fat' | 'carbs'>
 }
 export type Plan = {
   entries: Entry[]
@@ -47,6 +53,9 @@ export type Plan = {
   water: Record<string, number>
   sampleWater: Record<string, number>
   reminders: number[]
+  simple: boolean
+  templates: Template[]
+  kitchen: Kitchen
 }
 
 export const cover = require('../assets/foods/salad.jpg')
@@ -143,6 +152,9 @@ export const foods: Food[] = [
     portions: [{ label: 'عدد', grams: 50 }],
   },
   ...iranianFoods,
+  { id: 'raw-rice', name: 'برنج خام', kcal: 365, protein: 7.1, carbs: 80, fat: 0.7, category: 'وعدهٔ اصلی' },
+  { id: 'dry-lentils', name: 'عدس خشک', kcal: 352, protein: 24.6, carbs: 63, fat: 1.1, category: 'وعدهٔ اصلی' },
+  { id: 'oil', name: 'روغن مایع', kcal: 884, protein: 0, carbs: 0, fat: 100, category: 'وعدهٔ اصلی' },
 ]
 
 // Illustrative grams of carbohydrate and fat per 100 g of prepared food.
@@ -193,7 +205,7 @@ const macros: Record<string, [number, number]> = {
   tuna: [0, 9.5],
   potato: [20, 0.1],
 }
-for (const food of foods) [food.carbs, food.fat] = macros[food.id]
+for (const food of foods) if (macros[food.id]) [food.carbs, food.fat] = macros[food.id]
 
 export const waterFor = (plan: Plan, key: string) => plan.water[key] ?? plan.sampleWater[key] ?? 0
 
@@ -235,6 +247,9 @@ export function newId() {
 
 export const blankPlan: Plan = {
   name: '',
+  simple: false,
+  templates: [],
+  kitchen: emptyKitchen,
   theme: 'system',
   water: {},
   sampleWater: {},
@@ -287,7 +302,7 @@ export function lastMeal(entries: Entry[], meal: Meal, before: string) {
 export function totals(entries: Entry[], catalog: Food[]) {
   return entries.reduce(
     (result, entry) => {
-      const food = catalog.find((item) => item.id === entry.foodId)
+      const food = entry.nutrition ?? catalog.find((item) => item.id === entry.foodId)
       if (food && entry.eaten !== undefined) {
         result.kcal += (food.kcal * entry.eaten) / 100
         result.protein += (food.protein * entry.eaten) / 100

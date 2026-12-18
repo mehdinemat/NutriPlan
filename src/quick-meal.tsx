@@ -13,6 +13,7 @@ export function QuickMeal({
   catalog,
   onClose,
   onSaved,
+  template,
 }: {
   date: Date
   meal: Meal
@@ -20,18 +21,24 @@ export function QuickMeal({
   previous: Entry[]
   catalog: Food[]
   onClose: () => void
-  onSaved: (text: string) => void
+  onSaved: (text: string, ids?: string[]) => void
+  template?: boolean
 }) {
   const { ui, colors } = useUI()
   const { setPlan } = usePlan()
   const [amounts, setAmounts] = useState(() => previous.map((entry) => String(entry.eaten)))
+  const [removed, setRemoved] = useState<number[]>([])
   const [error, setError] = useState('')
   const day = dateKey(date)
-  const parts = previous.map((entry, index) => ({
-    food: catalog.find((food) => food.id === entry.foodId)!,
-    grams: readNumber(amounts[index]),
-  }))
-  const valid = parts.every(({ grams }) => Number.isFinite(grams) && grams > 0 && grams <= 10000)
+  const parts = previous
+    .map((entry, index) => ({
+      food: catalog.find((food) => food.id === entry.foodId)!,
+      grams: readNumber(amounts[index]),
+      index,
+    }))
+    .filter((item) => !removed.includes(item.index))
+  const valid =
+    parts.length > 0 && parts.every(({ grams }) => Number.isFinite(grams) && grams > 0 && grams <= 10000)
   const calories = valid ? parts.reduce((sum, { food, grams }) => sum + (food.kcal * grams) / 100, 0) : undefined
 
   function save() {
@@ -45,8 +52,10 @@ export function QuickMeal({
       meal,
       foodId: food.id,
       eaten: grams,
+      nutrition: { kcal: food.kcal, protein: food.protein, fat: food.fat, carbs: food.carbs },
     }))
     setPlan((plan) => {
+      if (template) return { ...plan, entries: [...plan.entries, ...items] }
       if (plan.entries.some((entry) => entry.date === day && entry.meal === meal && entry.eaten !== undefined))
         return plan
       const entries = [...plan.entries]
@@ -61,15 +70,15 @@ export function QuickMeal({
       return { ...plan, entries }
     })
     onClose()
-    onSaved(`${label} ثبت شد.`)
+    onSaved(`${label} ثبت شد.`, template ? items.map((item) => item.id) : undefined)
   }
 
   return (
-    <Sheet title={'تکرار آخرین ' + label} onClose={onClose}>
+    <Sheet title={template ? label : 'تکرار آخرین ' + label} onClose={onClose}>
       <Txt size={14} color={colors.muted}>
         ثبت برای {dateText(date, { weekday: 'long', day: 'numeric', month: 'long' })}
       </Txt>
-      {parts.map(({ food }, index) => (
+      {parts.map(({ food, index }) => (
         <View key={previous[index].id} style={[ui.card, { padding: 10, gap: 8 }]}>
           <View style={[ui.row, { gap: 8 }]}>
             <FoodImage food={food} size={36} />
@@ -77,6 +86,13 @@ export function QuickMeal({
               {food.name}
             </Txt>
           </View>
+          {template && (
+            <Button
+              label={'حذف ' + food.name + ' از این ثبت'}
+              variant="outline"
+              onPress={() => setRemoved([...removed, index])}
+            />
+          )}
           <Field
             label={`مقدار ${food.name} (گرم)`}
             inputMode="decimal"

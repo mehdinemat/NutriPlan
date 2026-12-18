@@ -1,3 +1,5 @@
+import { BackupSheet } from './backup'
+import { type Template } from './kitchen-model'
 import { useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
@@ -24,6 +26,7 @@ import {
   waterFor,
   weekOf,
   type Meal,
+  newId,
 } from './model'
 import { usePlan } from './store'
 import { pulse, share } from './device'
@@ -37,18 +40,42 @@ const navigation = [
   { id: 'foods', label: 'غذاها', icon: 'coffee', path: '/foods' },
 ] as const
 const categories = ['همه غذاها', 'محبوب‌ها', 'وعدهٔ اصلی', 'میان‌وعده', 'سفارشی']
-type Layer = 'quick' | 'activity' | 'camera' | 'water' | 'meal' | 'repeat' | 'filter'
+type Layer =
+  | 'quick'
+  | 'activity'
+  | 'camera'
+  | 'water'
+  | 'meal'
+  | 'repeat'
+  | 'filter'
+  | 'template'
+  | 'templates'
+  | 'backup'
 
 export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | 'report' }) {
   const { width } = useWindowDimensions()
   const { colors, ui, isDark } = useUI()
   const router = useRouter()
-  const { plan, setPlan, storageError, date, setDate } = usePlan()
+  const {
+    plan,
+    setPlan,
+    storageError,
+    date,
+    setDate,
+    mode: profileMode,
+    switchMode,
+    onboarding,
+    counts,
+  } = usePlan()
   const [editor, setEditor] = useState<EditorState>()
   const [layer, setLayer] = useState<Layer>()
   const [meal, setMeal] = useState<Meal>('breakfast')
   const [view, setView] = useState(0)
   const [message, setMessage] = useState('')
+  const [undo, setUndo] = useState<string[]>()
+  const [template, setTemplate] = useState<Template>()
+  const [templateName, setTemplateName] = useState('')
+  const [details, setDetails] = useState(false)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState(0)
   const today = new Date(),
@@ -122,9 +149,15 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
   })
   useEffect(() => {
     if (!message) return
-    const timer = setTimeout(() => setMessage(''), 2800)
+    const timer = setTimeout(
+      () => {
+        setMessage('')
+        setUndo(undefined)
+      },
+      undo ? 6500 : 2800,
+    )
     return () => clearTimeout(timer)
-  }, [message])
+  }, [message, undo])
   const send = async () => {
     const list = shoppingItems(plan, date, catalog)
     const text = report
@@ -142,10 +175,45 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
     }
   }
 
+  if (onboarding)
+    return (
+      <SafeAreaView
+        style={{ flex: 1, padding: 24, justifyContent: 'center', gap: 16, backgroundColor: colors.background }}
+      >
+        <Txt size={26} weight="extra">
+          به NutriPlan خوش آمدید
+        </Txt>
+        <Hint>برای ثبت وعده‌ها محیط شخصی را باز کنید. منوی آزمایشی هم در تنظیمات در دسترس است.</Hint>
+        {!!(counts.sample + counts.personal) && (
+          <Hint>
+            {num(counts.personal)} ثبت شخصی و {num(counts.sample)} ثبت نمونه در نسخهٔ پیشین شناسایی شدند.
+          </Hint>
+        )}
+        <Button label="شروع با اطلاعات خودم" onPress={() => switchMode('personal')} />
+        <Button label="دیدن نمونه" variant="light" onPress={() => switchMode('demo')} />
+      </SafeAreaView>
+    )
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background, direction: 'ltr' }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={{ flex: 1, width: '100%', maxWidth: 550, alignSelf: 'center' }}>
+        {profileMode === 'demo' && (
+          <View style={[ui.between, { backgroundColor: colors.tint, paddingHorizontal: 14 }]}>
+            <Txt weight="bold">محیط آزمایشی</Txt>
+            <Button
+              label="خروج از نمونه"
+              variant="light"
+              onPress={() => {
+                close()
+                setEditor(undefined)
+                setUndo(undefined)
+                setMessage('')
+                switchMode('personal')
+              }}
+            />
+          </View>
+        )}
         <ScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -301,7 +369,34 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
               />
               {home && (
                 <>
-                  <Summary data={data} onPress={() => router.navigate('/report')} />
+                  <Summary
+                    data={data}
+                    compactDetails={plan.simple && !details}
+                    onPress={() => (plan.simple ? setDetails(!details) : router.navigate('/report'))}
+                  />
+                  {plan.simple && !future && (
+                    <>
+                      <Button label="ثبت غذا" icon="plus" onPress={() => addFood()} />
+                      <Button
+                        label={
+                          'وعدهٔ بعدی · ' +
+                          (meals.find((m) => !entries.some((e) => e.meal === m.id && e.eaten))?.label ?? 'فردا')
+                        }
+                        variant="light"
+                        onPress={() => {
+                          const next = meals.find((m) => !entries.some((e) => e.meal === m.id && e.eaten))
+                          if (next) {
+                            setMeal(next.id)
+                            setLayer('meal')
+                          } else {
+                            setDate(addDays(today, 1))
+                            setMeal('breakfast')
+                            setLayer('meal')
+                          }
+                        }}
+                      />
+                    </>
+                  )}
                   {!future && (
                     <View style={[ui.row, { gap: 12 }]}>
                       <Metric water value={waterFor(plan, day)} onPress={() => setLayer('water')} />
@@ -310,84 +405,87 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
                   )}
                 </>
               )}
-              <View style={{ gap: 6 }}>
-                <SectionTitle title={planning ? dateLabel : isToday ? 'وعده‌های امروز' : 'وعده‌ها'}>
-                  {home ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="برنامه غذایی"
-                      onPress={() => router.navigate('/plan')}
-                      style={[ui.row, { minHeight: 44, gap: 4 }]}
-                    >
-                      <Txt size={13} color={colors.green} weight="bold">
-                        برنامه غذایی
-                      </Txt>
-                      <Icon name="chevron-left" size={15} />
-                    </Pressable>
-                  ) : (
-                    <Hint>{num(meals.reduce((sum, m) => sum + totalFor(m.id), 0))} کیلوکالری</Hint>
-                  )}
-                </SectionTitle>
-                <View style={[ui.card, { paddingHorizontal: 13 }]}>
-                  {meals.map((m) => {
-                    const items = rows(m.id),
-                      shown = items.filter((e) => e[mode] !== undefined),
-                      first = shown[0] ?? items[0]
-                    const food = catalog.find((f) => f.id === first?.foodId)
-                    const status = !items.length
-                      ? 'خالی'
-                      : !shown.length || mode === 'planned'
-                        ? 'در برنامه'
-                        : shown.length < items.length
-                          ? 'بخشی ثبت شد'
-                          : shown.every((e) => e.planned === undefined)
-                            ? 'خارج از برنامه'
-                            : 'ثبت شد'
-                    return (
+              {(!home || !plan.simple || details) && (
+                <View style={{ gap: 6 }}>
+                  <SectionTitle title={planning ? dateLabel : isToday ? 'وعده‌های امروز' : 'وعده‌ها'}>
+                    {home ? (
                       <Pressable
-                        key={m.id}
                         accessibilityRole="button"
-                        accessibilityLabel={m.label + '، ' + status}
-                        style={ui.line}
-                        onPress={() => {
-                          setMeal(m.id)
-                          setLayer('meal')
-                        }}
+                        accessibilityLabel="برنامه غذایی"
+                        onPress={() => router.navigate('/plan')}
+                        style={[ui.row, { minHeight: 44, gap: 4 }]}
                       >
-                        <FoodImage food={food} uri={first?.photoUri} size={width < 366 ? 46 : 54} />
-                        <View style={{ flex: 1 }}>
-                          <View style={[ui.row, { gap: 6 }]}>
-                            <Txt weight="bold" size={16}>
-                              {m.label}
-                            </Txt>
-                            {mode === 'eaten' && !!shown.length && (
-                              <Icon name={shown.length < items.length ? 'clock' : 'check'} size={15} />
-                            )}
-                          </View>
-                          <Hint>
-                            {food
-                              ? food.name + (items.length > 1 ? ' و ' + num(items.length - 1) + ' مورد دیگر' : '')
-                              : 'افزودن غذا'}
-                          </Hint>
-                        </View>
-                        {shown.length ? (
-                          <View style={{ alignItems: 'flex-start' }}>
-                            <Txt weight="bold" size={16}>
-                              {num(totalFor(m.id))}
-                            </Txt>
-                            <Hint>کیلوکالری</Hint>
-                          </View>
-                        ) : food ? (
-                          <Hint>در برنامه</Hint>
-                        ) : (
-                          <Icon name="plus" />
-                        )}
-                        <Icon name="chevron-left" size={16} color={colors.muted} />
+                        <Txt size={13} color={colors.green} weight="bold">
+                          برنامه غذایی
+                        </Txt>
+                        <Icon name="chevron-left" size={15} />
                       </Pressable>
-                    )
-                  })}
+                    ) : (
+                      <Hint>{num(meals.reduce((sum, m) => sum + totalFor(m.id), 0))} کیلوکالری</Hint>
+                    )}
+                  </SectionTitle>
+                  <View style={[ui.card, { paddingHorizontal: 13 }]}>
+                    {meals.map((m) => {
+                      const items = rows(m.id),
+                        shown = items.filter((e) => e[mode] !== undefined),
+                        first = shown[0] ?? items[0]
+                      const food = catalog.find((f) => f.id === first?.foodId)
+                      const status = !items.length
+                        ? 'خالی'
+                        : !shown.length || mode === 'planned'
+                          ? 'در برنامه'
+                          : shown.length < items.length
+                            ? 'بخشی ثبت شد'
+                            : shown.every((e) => e.planned === undefined)
+                              ? 'خارج از برنامه'
+                              : 'ثبت شد'
+                      return (
+                        <Pressable
+                          key={m.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={m.label + '، ' + status}
+                          style={ui.line}
+                          onPress={() => {
+                            setMeal(m.id)
+                            setLayer('meal')
+                          }}
+                        >
+                          <FoodImage food={food} uri={first?.photoUri} size={width < 366 ? 46 : 54} />
+                          <View style={{ flex: 1 }}>
+                            <View style={[ui.row, { gap: 6 }]}>
+                              <Txt weight="bold" size={16}>
+                                {m.label}
+                              </Txt>
+                              {mode === 'eaten' && !!shown.length && (
+                                <Icon name={shown.length < items.length ? 'clock' : 'check'} size={15} />
+                              )}
+                            </View>
+                            <Hint>
+                              {food
+                                ? food.name +
+                                  (items.length > 1 ? ' و ' + num(items.length - 1) + ' مورد دیگر' : '')
+                                : 'افزودن غذا'}
+                            </Hint>
+                          </View>
+                          {shown.length ? (
+                            <View style={{ alignItems: 'flex-start' }}>
+                              <Txt weight="bold" size={16}>
+                                {num(totalFor(m.id))}
+                              </Txt>
+                              <Hint>کیلوکالری</Hint>
+                            </View>
+                          ) : food ? (
+                            <Hint>در برنامه</Hint>
+                          ) : (
+                            <Icon name="plus" />
+                          )}
+                          <Icon name="chevron-left" size={16} color={colors.muted} />
+                        </Pressable>
+                      )
+                    })}
+                  </View>
                 </View>
-              </View>
+              )}
               {planning ? (
                 <Button
                   label="کپی برنامهٔ روز"
@@ -398,14 +496,16 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
                 />
               ) : (
                 <>
-                  <Activities
-                    key={day}
-                    date={date}
-                    today={today}
-                    onSettings={settings}
-                    onSaved={save}
-                    onAdd={() => setLayer('activity')}
-                  />
+                  {(!plan.simple || details) && (
+                    <Activities
+                      key={day}
+                      date={date}
+                      today={today}
+                      onSettings={settings}
+                      onSaved={save}
+                      onAdd={() => setLayer('activity')}
+                    />
+                  )}
                   {activities.length > 0 &&
                     activity.unknown === 0 &&
                     entries.some((e) => e.eaten !== undefined) && (
@@ -491,7 +591,7 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
       </View>
       {!!message && (
         <View
-          pointerEvents="none"
+          pointerEvents={undo ? 'auto' : 'none'}
           style={{
             position: 'absolute',
             bottom: 100,
@@ -504,6 +604,17 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
           <Txt accessibilityRole="alert" color="white" weight="bold">
             {message}
           </Txt>
+          {undo && (
+            <Button
+              label="برگردان"
+              variant="light"
+              onPress={() => {
+                setPlan((p) => ({ ...p, entries: p.entries.filter((e) => !undo.includes(e.id)) }))
+                setUndo(undefined)
+                setMessage('ثبت وعده برگشت.')
+              }}
+            />
+          )}
         </View>
       )}
       {layer === 'meal' && (
@@ -547,6 +658,16 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
               setEditor({ kind: 'entry', mode, meal })
             }}
           />
+          {rows(meal).length > 0 && (
+            <Button
+              label="ذخیره به‌عنوان وعدهٔ همیشگی"
+              variant="outline"
+              onPress={() => {
+                setTemplateName(mealLabel)
+                setLayer('template')
+              }}
+            />
+          )}
           {mode === 'eaten' && repeatable.some((m) => m.id === meal) && (
             <Button
               label={'تکرار آخرین ' + mealLabel}
@@ -557,6 +678,70 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
           )}
         </Sheet>
       )}
+      {layer === 'backup' && <BackupSheet onClose={close} />}
+      {layer === 'template' && (
+        <Sheet title="وعدهٔ همیشگی" onClose={close}>
+          <Field label="نام وعدهٔ همیشگی" value={templateName} maxLength={50} onChangeText={setTemplateName} />
+          <Button
+            label="ذخیرهٔ وعدهٔ همیشگی"
+            disabled={!templateName.trim()}
+            onPress={() => {
+              const items = rows(meal).flatMap((e) => {
+                const grams = e[mode] ?? e.planned
+                return grams ? [{ foodId: e.foodId, grams }] : []
+              })
+              if (!items.length) return
+              setPlan((p) => ({
+                ...p,
+                templates: [...p.templates, { id: newId(), name: templateName.trim(), meal, items }],
+              }))
+              close()
+              save('وعدهٔ همیشگی ذخیره شد.')
+            }}
+          />
+        </Sheet>
+      )}
+      {layer === 'templates' &&
+        (template ? (
+          <QuickMeal
+            date={date}
+            meal={template.meal}
+            label={template.name}
+            catalog={catalog}
+            template
+            previous={template.items
+              .filter((item) => catalog.some((f) => f.id === item.foodId))
+              .map((item, i) => ({
+                id: String(i),
+                meal: template.meal,
+                date: day,
+                foodId: item.foodId,
+                eaten: item.grams,
+              }))}
+            onClose={() => setTemplate(undefined)}
+            onSaved={(message, ids) => {
+              setTemplate(undefined)
+              close()
+              setUndo(ids)
+              save(message)
+            }}
+          />
+        ) : (
+          <Sheet title="وعده‌های همیشگی" onClose={close}>
+            {plan.templates.map((item) => (
+              <View key={item.id} style={ui.between}>
+                <Button label={item.name} variant="light" onPress={() => setTemplate(item)} />
+                <IconButton
+                  icon="trash-2"
+                  label={'حذف الگوی ' + item.name}
+                  onPress={() =>
+                    setPlan((p) => ({ ...p, templates: p.templates.filter((t) => t.id !== item.id) }))
+                  }
+                />
+              </View>
+            ))}
+          </Sheet>
+        ))}
       {layer === 'filter' && (
         <Sheet title="دسته‌بندی غذاها" onClose={close}>
           {categories.map((c, i) => (
@@ -577,6 +762,7 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
           date={date}
           repeatable={repeatable}
           allowActivity={!future}
+          onTemplates={!future && plan.templates.length ? () => setLayer('templates') : undefined}
           onClose={close}
           onFood={() => addFood()}
           onCamera={() => setLayer('camera')}
@@ -605,7 +791,17 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
         />
       )}
       {editor && (
-        <Editor state={editor} date={date} catalog={catalog} onClose={() => setEditor(undefined)} onSaved={save} />
+        <Editor
+          onBackup={() => {
+            setEditor(undefined)
+            setLayer('backup')
+          }}
+          state={editor}
+          date={date}
+          catalog={catalog}
+          onClose={() => setEditor(undefined)}
+          onSaved={save}
+        />
       )}
     </SafeAreaView>
   )

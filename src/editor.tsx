@@ -3,7 +3,8 @@ import { Image, Switch, TextInput, View } from 'react-native'
 import { discard, schedule } from './device'
 import { Week } from './cards'
 import { FoodPicker, PortionInput, portionGrams } from './food-controls'
-import { clearSamples, loadSamples } from './samples'
+import { loadSamples } from './samples'
+import { validBarcode } from './kitchen-model'
 import { addDays, dateKey, dateText, meals, newId, readNumber, type Entry, type Food, type Meal } from './model'
 import { usePlan } from './store'
 import { Button, Field, Hint, Segments, Sheet, Txt, useUI } from './ui'
@@ -12,7 +13,7 @@ type Mode = 'planned' | 'eaten'
 export type EditorState =
   | { kind: 'entry'; mode: Mode; meal?: Meal; food?: Food; entry?: Entry; photoUri?: string; chooseMode?: boolean }
   | { kind: 'settings' }
-  | { kind: 'custom' }
+  | { kind: 'custom'; barcode?: string; product?: Food }
   | { kind: 'copy' }
 
 export function Editor({
@@ -21,7 +22,9 @@ export function Editor({
   catalog,
   onClose,
   onSaved,
+  onBackup,
 }: {
+  onBackup?: () => void
   state: EditorState
   date: Date
   catalog: Food[]
@@ -29,14 +32,18 @@ export function Editor({
   onSaved: (message: string, meal?: Meal) => void
 }) {
   const { colors, ui } = useUI()
-  const { plan, setPlan } = usePlan()
+  const { plan, setPlan, switchMode, mode: profileMode } = usePlan()
+  const product = state.kind === 'custom' ? state.product : undefined
+  const barcode = state.kind === 'custom' ? (state.barcode ?? product?.barcode) : undefined
+  const [pack, setPack] = useState(product?.packGrams?.toString() ?? '')
+  const [simple, setSimple] = useState(plan.simple)
   const existing = state.kind === 'entry' ? state.entry : undefined
   const photo = state.kind === 'entry' ? state.photoUri : undefined
   const [mode, setMode] = useState<Mode>(state.kind === 'entry' ? state.mode : 'eaten')
   const [theme, setTheme] = useState(plan.theme)
   const [profile, setProfile] = useState(plan.name)
-  const [fat, setFat] = useState('')
-  const [carbs, setCarbs] = useState('')
+  const [fat, setFat] = useState(product?.fat?.toString() ?? '')
+  const [carbs, setCarbs] = useState(product?.carbs?.toString() ?? '')
   const [busy, setBusy] = useState(false)
   const [times, setTimes] = useState(() =>
     plan.reminders.map((t, i) => {
@@ -56,17 +63,22 @@ export function Editor({
   const [picked, setPicked] = useState(state.kind === 'entry' ? state.food : undefined)
   const [meal, setMeal] = useState<Meal>(state.kind === 'entry' ? (state.meal ?? 'breakfast') : 'breakfast')
   const [amount, setAmount] = useState(
-    String(
-      state.kind === 'entry' && state.mode === 'planned'
-        ? (existing?.planned ?? picked?.portions?.[0]?.grams ?? 100)
-        : (existing?.eaten ?? existing?.planned ?? picked?.portions?.[0]?.grams ?? 100),
-    ),
+    picked?.virtualPortions
+      ? String((existing?.[mode] ?? existing?.planned ?? 100) / 100)
+      : String(
+          state.kind === 'entry' && state.mode === 'planned'
+            ? (existing?.planned ?? picked?.portions?.[0]?.grams ?? 100)
+            : (existing?.eaten ?? existing?.planned ?? picked?.portions?.[0]?.grams ?? 100),
+        ),
   )
-  const [unit, setUnit] = useState(0)
-  const [sampleAction, setSampleAction] = useState<'load' | 'clear'>()
-  const [name, setName] = useState('')
-  const [kcal, setKcal] = useState(state.kind === 'settings' ? String(plan.kcalGoal) : '')
-  const [protein, setProtein] = useState(state.kind === 'settings' ? String(plan.proteinGoal) : '')
+  const [unit, setUnit] = useState(picked?.virtualPortions ? 1 : 0)
+  const [name, setName] = useState(product?.name ?? '')
+  const [kcal, setKcal] = useState(
+    state.kind === 'settings' ? String(plan.kcalGoal) : (product?.kcal.toString() ?? ''),
+  )
+  const [protein, setProtein] = useState(
+    state.kind === 'settings' ? String(plan.proteinGoal) : (product?.protein.toString() ?? ''),
+  )
   const [weight, setWeight] = useState(plan.weightKg === undefined ? '' : String(plan.weightKg))
   const [destination, setDestination] = useState(addDays(date, 1))
   const [error, setError] = useState('')
@@ -99,6 +111,12 @@ export function Editor({
         date: dateKey(date),
         [mode]: grams,
         photoUri: photo ?? existing?.photoUri,
+        nutrition: existing?.nutrition ?? {
+          kcal: picked.kcal,
+          protein: picked.protein,
+          carbs: picked.carbs,
+          fat: picked.fat,
+        },
       }
       setPlan((previous) => ({
         ...previous,
@@ -190,6 +208,7 @@ export function Editor({
         proteinGoal: grams,
         weightKg,
         theme,
+        simple,
         name: profile.trim(),
         reminders,
       }))
@@ -204,16 +223,45 @@ export function Editor({
         setError('چربی و کربوهیدرات را بین صفر و صد گرم وارد کنید.')
         return
       }
+      const packGrams = pack.trim() ? readNumber(pack) : undefined
+      if (barcode && (!validBarcode(barcode) || !packGrams || packGrams > 50000)) {
+        setError('وزن معتبر بسته را به گرم وارد کنید.')
+        return
+      }
       const food: Food = {
         carbs: values[0],
         fat: values[1],
-        id: newId(),
+        id: product?.id ?? newId(),
+        barcode,
+        packGrams,
+        source: barcode ? 'label' : undefined,
+        portions: packGrams ? [{ label: 'بسته', grams: packGrams }] : undefined,
         name: name.trim(),
         kcal: energy,
         protein: grams,
         category: 'سفارشی',
       }
-      setPlan((previous) => ({ ...previous, customFoods: [...previous.customFoods, food] }))
+      setPlan((previous) => ({
+        ...previous,
+        entries: product
+          ? previous.entries.map((entry) =>
+              entry.foodId === product.id && !entry.nutrition
+                ? {
+                    ...entry,
+                    nutrition: {
+                      kcal: product.kcal,
+                      protein: product.protein,
+                      carbs: product.carbs,
+                      fat: product.fat,
+                    },
+                  }
+                : entry,
+            )
+          : previous.entries,
+        customFoods: product
+          ? previous.customFoods.map((item) => (item.id === food.id ? food : item))
+          : [...previous.customFoods, food],
+      }))
       finish('غذای دلخواه اضافه شد.')
     }
   }
@@ -258,8 +306,8 @@ export function Editor({
               byDate={dateKey(date)}
               onPick={(food) => {
                 setPicked(food)
-                setAmount(String(food.portions?.[0]?.grams ?? 100))
-                setUnit(0)
+                setAmount(food.virtualPortions ? '1' : String(food.portions?.[0]?.grams ?? 100))
+                setUnit(food.virtualPortions ? 1 : 0)
                 setError('')
               }}
             />
@@ -284,8 +332,19 @@ export function Editor({
                 value={meals.findIndex((m) => m.id === meal)}
                 select={(i) => setMeal(meals[i].id)}
               />
+              <Hint>
+                {picked.source === 'label'
+                  ? 'منبع ارزش غذایی برچسب بسته است.'
+                  : picked.source === 'recipe'
+                    ? 'ارزش غذایی از مواد دستور محاسبه شده است.'
+                    : picked.category === 'سفارشی'
+                      ? 'ارزش غذایی را کاربر وارد کرده است.'
+                      : 'ارزش غذایی تخمینی است.'}
+                {!picked.virtualPortions && ' مقادیر مبنا برای ۱۰۰ گرم هستند.'}
+                {picked.packGrams ? ' · وزن بسته ' + picked.packGrams + ' گرم' : ''}
+              </Hint>
               <PortionInput
-                food={picked}
+                food={existing?.nutrition ? { ...picked, ...existing.nutrition } : picked}
                 amount={amount}
                 unit={unit}
                 onChange={(value, chosenUnit) => {
@@ -320,6 +379,12 @@ export function Editor({
             <>
               <Field label="نام غذا" value={name} onChangeText={setName} maxLength={70} />
               <Txt color={colors.muted}>ارزش غذایی را برای ۱۰۰ گرم وارد کنید.</Txt>
+              {barcode && (
+                <>
+                  <Hint>بارکد {barcode}</Hint>
+                  <Field label="وزن بسته (گرم)" inputMode="decimal" value={pack} onChangeText={setPack} />
+                </>
+              )}
             </>
           )}
           {state.kind === 'settings' && (
@@ -360,30 +425,39 @@ export function Editor({
                 onChangeText={setWeight}
               />
               <Hint>از وزن فعلی برای تخمین کالری فعالیت‌های ثبت‌شده استفاده می‌شود.</Hint>
-              <Txt weight="bold">یادآور روزانهٔ وعده‌ها</Txt>
-              <Hint>زمان را به شکل ۲۴ ساعته وارد کنید. حالت کم‌مصرف گوشی ممکن است اعلان را به تأخیر بیندازد.</Hint>
-              <View style={[ui.card, { padding: 12, gap: 12 }]}>
-                {meals.map(({ id, label }, i) => (
-                  <View key={id} style={ui.between}>
-                    <Txt>{label}</Txt>
-                    <TextInput
-                      accessible
-                      accessibilityLabel={'زمان ' + label}
-                      style={[ui.input, { width: 95, textAlign: 'center', opacity: times[i].on ? 1 : 0.65 }]}
-                      value={times[i].time}
-                      maxLength={5}
-                      onChangeText={(time) =>
-                        setTimes((prev) => prev.map((r, j) => (i === j ? { ...r, time } : r)))
-                      }
-                    />
-                    <Switch
-                      accessibilityLabel={'یادآور ' + label}
-                      value={times[i].on}
-                      onValueChange={(on) => setTimes((prev) => prev.map((r, j) => (i === j ? { ...r, on } : r)))}
-                    />
+              {profileMode === 'personal' && (
+                <>
+                  {' '}
+                  <Txt weight="bold">یادآور روزانهٔ وعده‌ها</Txt>
+                  <Hint>
+                    زمان را به شکل ۲۴ ساعته وارد کنید. حالت کم‌مصرف گوشی ممکن است اعلان را به تأخیر بیندازد.
+                  </Hint>
+                  <View style={[ui.card, { padding: 12, gap: 12 }]}>
+                    {meals.map(({ id, label }, i) => (
+                      <View key={id} style={ui.between}>
+                        <Txt>{label}</Txt>
+                        <TextInput
+                          accessible
+                          accessibilityLabel={'زمان ' + label}
+                          style={[ui.input, { width: 95, textAlign: 'center', opacity: times[i].on ? 1 : 0.65 }]}
+                          value={times[i].time}
+                          maxLength={5}
+                          onChangeText={(time) =>
+                            setTimes((prev) => prev.map((r, j) => (i === j ? { ...r, time } : r)))
+                          }
+                        />
+                        <Switch
+                          accessibilityLabel={'یادآور ' + label}
+                          value={times[i].on}
+                          onValueChange={(on) =>
+                            setTimes((prev) => prev.map((r, j) => (i === j ? { ...r, on } : r)))
+                          }
+                        />
+                      </View>
+                    ))}
                   </View>
-                ))}
-              </View>
+                </>
+              )}
             </>
           )}
           {state.kind === 'custom' && (
@@ -393,53 +467,33 @@ export function Editor({
             </>
           )}
           {state.kind === 'settings' && (
-            <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10 }}>
-              <Txt accessibilityRole="header" weight="bold">
-                داده‌های نمونه
-              </Txt>
-              <Txt size={13} color={colors.muted}>
-                چند روز وعده و فعالیت آزمایشی برای دیدن بخش‌های برنامه.
-              </Txt>
-              {sampleAction ? (
-                <>
-                  <Txt size={14}>
-                    {sampleAction === 'load'
-                      ? 'نمونه‌های قبلی با نمونه‌های جدید جایگزین می‌شوند. وعده‌ها و فعالیت‌های شخصی باقی می‌مانند.'
-                      : 'فقط وعده‌ها و فعالیت‌های نمونه حذف می‌شوند.'}
-                  </Txt>
-                  <Button
-                    label={sampleAction === 'load' ? 'تأیید بارگذاری نمونه‌ها' : 'تأیید حذف نمونه‌ها'}
-                    variant="light"
-                    onPress={() => {
-                      const today = new Date()
-                      setPlan((previous) =>
-                        sampleAction === 'load' ? loadSamples(previous, today) : clearSamples(previous),
-                      )
-                      finish(
-                        sampleAction === 'load' ? 'داده‌های نمونه بارگذاری شدند.' : 'داده‌های نمونه حذف شدند.',
-                      )
-                    }}
-                  />
-                  <Button label="انصراف" variant="outline" onPress={() => setSampleAction(undefined)} />
-                </>
-              ) : (
-                <>
-                  <Button
-                    label="بارگذاری داده‌های نمونه"
-                    icon="download"
-                    variant="outline"
-                    onPress={() => setSampleAction('load')}
-                  />
-                  {plan.demo && (
-                    <Button
-                      label="حذف داده‌های نمونه"
-                      variant="outline"
-                      onPress={() => setSampleAction('clear')}
-                    />
-                  )}
-                </>
+            <>
+              <View style={ui.between}>
+                <Txt>نمای ساده</Txt>
+                <Switch accessibilityLabel="نمای ساده" value={simple} onValueChange={setSimple} />
+              </View>
+              {profileMode === 'personal' && (
+                <Button label="پشتیبان و انتقال اطلاعات" variant="outline" onPress={onBackup ?? (() => {})} />
               )}
-            </View>
+              <Button
+                label={profileMode === 'demo' ? 'خروج از محیط آزمایشی' : 'دیدن نمونه'}
+                variant="light"
+                onPress={() => {
+                  switchMode(profileMode === 'demo' ? 'personal' : 'demo')
+                  onClose()
+                }}
+              />
+              {profileMode === 'demo' && (
+                <Button
+                  label="بارگذاری دوبارهٔ نمونه‌ها"
+                  variant="outline"
+                  onPress={() => {
+                    setPlan((previous) => loadSamples(previous, new Date()))
+                    finish('نمونه‌ها بارگذاری شدند.')
+                  }}
+                />
+              )}
+            </>
           )}
         </>
       )}
