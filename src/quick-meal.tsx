@@ -26,14 +26,19 @@ export function QuickMeal({
 }) {
   const { ui, colors } = useUI()
   const { setPlan } = usePlan()
-  const [amounts, setAmounts] = useState(() => previous.map((entry) => String(entry.eaten)))
+  const [amounts, setAmounts] = useState(() =>
+    previous.map((entry) =>
+      String((entry.eaten ?? 0) / (catalog.find((food) => food.id === entry.foodId)?.virtualPortions ? 100 : 1)),
+    ),
+  )
   const [removed, setRemoved] = useState<number[]>([])
   const [error, setError] = useState('')
   const day = dateKey(date)
   const parts = previous
     .map((entry, index) => ({
       food: catalog.find((food) => food.id === entry.foodId)!,
-      grams: readNumber(amounts[index]),
+      grams:
+        readNumber(amounts[index]) * (catalog.find((food) => food.id === entry.foodId)?.virtualPortions ? 100 : 1),
       index,
     }))
     .filter((item) => !removed.includes(item.index))
@@ -94,7 +99,7 @@ export function QuickMeal({
             />
           )}
           <Field
-            label={`مقدار ${food.name} (گرم)`}
+            label={`مقدار ${food.name} (${food.virtualPortions ? 'سهم' : 'گرم'})`}
             inputMode="decimal"
             value={amounts[index]}
             onChangeText={(value) =>

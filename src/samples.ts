@@ -1,5 +1,6 @@
+import { recipeFood, type Recipe } from './kitchen-model'
 import { activeCalories, type ActivityDetails, type LoggedActivity } from './activity-model'
-import { addDays, blankPlan, dateKey, type Entry, type Meal, type Plan } from './model'
+import { addDays, blankPlan, foods, dateKey, type Entry, type Meal, type Plan } from './model'
 
 const menus: Record<Meal, [string, number][][]> = {
   breakfast: [
@@ -150,5 +151,94 @@ export function loadSamples(plan: Plan, today: Date): Plan {
 }
 
 export function starterPlan(): Plan {
-  return loadSamples({ ...blankPlan, favoriteFoodIds: ['bowl', 'avo', 'oats', 'chicken'] }, new Date())
+  return seedKitchen(
+    loadSamples({ ...blankPlan, favoriteFoodIds: ['bowl', 'avo', 'oats', 'chicken'] }, new Date()),
+  )
+}
+
+export function seedKitchen(plan: Plan): Plan {
+  if (
+    plan.kitchen.recipes.some((r) => r.id.startsWith('sample-')) ||
+    plan.customFoods.some((food) => food.id === 'sample-package')
+  )
+    return plan
+  const recipes: Recipe[] = [
+    {
+      id: 'sample-lentil-rice',
+      name: 'عدس‌پلو خانگی',
+      ingredients: [
+        { foodId: 'raw-rice', grams: 360 },
+        { foodId: 'dry-lentils', grams: 200 },
+        { foodId: 'oil', grams: 35 },
+      ],
+      servings: 4,
+      yieldGrams: 1500,
+      minutes: 45,
+      version: 1,
+    },
+    {
+      id: 'sample-lentils',
+      name: 'عدسی خانگی',
+      ingredients: [
+        { foodId: 'dry-lentils', grams: 300 },
+        { foodId: 'oil', grams: 20 },
+      ],
+      servings: 4,
+      yieldGrams: 1100,
+      minutes: 35,
+      version: 1,
+    },
+    {
+      id: 'sample-herb-rice',
+      name: 'کته با عدس و سبزیجات',
+      ingredients: [
+        { foodId: 'raw-rice', grams: 300 },
+        { foodId: 'dry-lentils', grams: 150 },
+        { foodId: 'oil', grams: 25 },
+      ],
+      servings: 4,
+      yieldGrams: 1200,
+      minutes: 40,
+      version: 1,
+    },
+  ]
+  const today = dateKey(new Date())
+  const entries = plan.entries.some((e) => e.date === today && e.meal === 'dinner' && !isSample(e.id))
+    ? plan.entries
+    : [
+        ...plan.entries.filter((e) => !(e.date === today && e.meal === 'dinner' && isSample(e.id))),
+        {
+          id: 'sample-recipe-dinner-' + today,
+          date: today,
+          meal: 'dinner' as const,
+          foodId: recipes[0].id,
+          planned: 375,
+        },
+      ]
+  return {
+    ...plan,
+    entries,
+    customFoods: [
+      ...plan.customFoods,
+      ...recipes.map((r) => recipeFood(r, foods)),
+      {
+        id: 'sample-package',
+        name: 'عدس بسته‌بندی آزمایشی',
+        barcode: '6260000000002',
+        packGrams: 450,
+        source: 'label',
+        kcal: 352,
+        protein: 24.6,
+        carbs: 63,
+        fat: 1.1,
+        category: 'سفارشی',
+        portions: [{ label: 'بسته', grams: 450 }],
+      },
+    ],
+    kitchen: {
+      ...plan.kitchen,
+      recipes: [...plan.kitchen.recipes, ...recipes],
+      prices: { 'raw-rice': 140000, 'dry-lentils': 115000, oil: 120000, ...plan.kitchen.prices },
+    },
+  }
 }

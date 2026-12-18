@@ -3,7 +3,7 @@ import { Image, Switch, TextInput, View } from 'react-native'
 import { discard, schedule } from './device'
 import { Week } from './cards'
 import { FoodPicker, PortionInput, portionGrams } from './food-controls'
-import { loadSamples } from './samples'
+import { loadSamples, seedKitchen } from './samples'
 import { validBarcode } from './kitchen-model'
 import { addDays, dateKey, dateText, meals, newId, readNumber, type Entry, type Food, type Meal } from './model'
 import { usePlan } from './store'
@@ -23,8 +23,10 @@ export function Editor({
   onClose,
   onSaved,
   onBackup,
+  onMeasure,
 }: {
   onBackup?: () => void
+  onMeasure?: (food: Food) => void
   state: EditorState
   date: Date
   catalog: Food[]
@@ -343,6 +345,9 @@ export function Editor({
                 {!picked.virtualPortions && ' مقادیر مبنا برای ۱۰۰ گرم هستند.'}
                 {picked.packGrams ? ' · وزن بسته ' + picked.packGrams + ' گرم' : ''}
               </Hint>
+              {onMeasure && !existing && !photo && !picked.virtualPortions && (
+                <Button label="پیمانه‌های من" variant="outline" onPress={() => onMeasure(picked)} />
+              )}
               <PortionInput
                 food={existing?.nutrition ? { ...picked, ...existing.nutrition } : picked}
                 amount={amount}
@@ -488,7 +493,21 @@ export function Editor({
                   label="بارگذاری دوبارهٔ نمونه‌ها"
                   variant="outline"
                   onPress={() => {
-                    setPlan((previous) => loadSamples(previous, new Date()))
+                    setPlan((previous) =>
+                      seedKitchen(
+                        loadSamples(
+                          {
+                            ...previous,
+                            customFoods: previous.customFoods.filter((f) => !f.id.startsWith('sample-')),
+                            kitchen: {
+                              ...previous.kitchen,
+                              recipes: previous.kitchen.recipes.filter((r) => !r.id.startsWith('sample-')),
+                            },
+                          },
+                          new Date(),
+                        ),
+                      ),
+                    )
                     finish('نمونه‌ها بارگذاری شدند.')
                   }}
                 />

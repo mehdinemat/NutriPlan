@@ -9,6 +9,7 @@ export type Recipe = {
   servings: number
   minutes: number
   version: number
+  previous?: string
 }
 export type Template = { id: string; name: string; meal: Meal; items: Ingredient[] }
 export type Kitchen = {

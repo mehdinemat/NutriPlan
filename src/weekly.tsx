@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { dateKey, dateText, num, totals, waterFor, weekOf, type Food, type Plan } from './model'
+import { dateKey, dateText, num, readNumber, totals, waterFor, weekOf, type Food, type Plan } from './model'
 import { usePlan } from './store'
 import { pulse } from './device'
-import { Hint, Icon, SectionTitle, Segments, Txt, useUI, type IconName } from './ui'
+import { Button, Field, Hint, Icon, SectionTitle, Segments, Sheet, Txt, useUI, type IconName } from './ui'
 
 function weekData(plan: Plan, date: Date, catalog: Food[]) {
   return weekOf(date).map((day) => {
@@ -132,22 +132,41 @@ export function shoppingItems(plan: Plan, date: Date, catalog: Food[]) {
   const days = weekOf(date).map(dateKey)
   const dates = new Set(days)
   const weekKey = days[0]
-  const quantities = new Map<string, number>()
-  for (const entry of plan.entries) {
-    if (dates.has(entry.date) && entry.planned !== undefined)
-      quantities.set(entry.foodId, (quantities.get(entry.foodId) ?? 0) + entry.planned)
+  const quantities = new Map<string, { food: Food; required: number; ingredient: boolean }>()
+  const byId = new Map(catalog.map((food) => [food.id, food]))
+  function add(id: string, grams: number, ingredient: boolean) {
+    const food = byId.get(id)
+    if (!food) return
+    const key = ingredient ? 'ingredient:' + id : id
+    const previous = quantities.get(key)
+    quantities.set(key, { food: { ...food, id: key }, required: (previous?.required ?? 0) + grams, ingredient })
   }
-  const items = catalog
-    .filter((food) => quantities.has(food.id))
-    .map((food) => ({ food, grams: Math.round(quantities.get(food.id)! * 100) / 100 }))
-    .sort((a, b) => a.food.name.localeCompare(b.food.name, 'fa'))
+  for (const entry of plan.entries) {
+    if (!dates.has(entry.date) || entry.planned === undefined) continue
+    const recipe = plan.kitchen.recipes.find((item) => item.id === entry.foodId)
+    if (!recipe) {
+      add(entry.foodId, entry.planned, false)
+      continue
+    }
+    const fraction = entry.planned / (recipe.yieldGrams ?? recipe.servings * 100)
+    for (const ingredient of recipe.ingredients) add(ingredient.foodId, ingredient.grams * fraction, true)
+  }
+  const items = Array.from(quantities.values())
+    .map((item) => {
+      const owned = item.ingredient ? (plan.kitchen.pantry[item.food.id.slice('ingredient:'.length)] ?? 0) : 0
+      return { ...item, owned, grams: Math.max(0, Math.round((item.required - owned) * 100) / 100) }
+    })
+    .sort((a, b) => Number(b.ingredient) - Number(a.ingredient) || a.food.name.localeCompare(b.food.name, 'fa'))
   return { weekKey, items, checks: plan.shoppingChecks[weekKey] ?? {} }
 }
 export function ShoppingList({ date, catalog }: { date: Date; catalog: Food[] }) {
   const { plan, setPlan } = usePlan()
   const { colors, ui } = useUI()
   const { items, weekKey, checks } = shoppingItems(plan, date, catalog)
-  const count = items.filter(({ food, grams }) => checks[food.id] === grams).length
+  const count = items.filter(({ food, grams }) => grams === 0 || checks[food.id] === grams).length
+  const [inventory, setInventory] = useState<{ id: string; name: string }>()
+  const [stock, setStock] = useState('')
+  const [error, setError] = useState(false)
   function toggle(foodId: string, grams: number) {
     pulse()
     setPlan((previous) => {
@@ -181,28 +200,69 @@ export function ShoppingList({ date, catalog }: { date: Date; catalog: Food[] })
           />
         </View>
       </View>
-      <SectionTitle title="مواد غذایی و غذاهای آماده" />
+      <SectionTitle title="مواد اولیه و غذاهای آماده" />
+      {inventory && (
+        <Sheet title={'موجودی ' + inventory.name} onClose={() => setInventory(undefined)}>
+          <Field label="در خانه دارم (گرم)" inputMode="decimal" value={stock} onChangeText={setStock} />
+          {error && <Hint>مقدار موجودی را به گرم وارد کنید.</Hint>}
+          <Button
+            label="ذخیرهٔ موجودی"
+            onPress={() => {
+              const grams = readNumber(stock)
+              if (!Number.isFinite(grams) || grams < 0) {
+                setError(true)
+                return
+              }
+              setPlan((p) => ({
+                ...p,
+                kitchen: { ...p.kitchen, pantry: { ...p.kitchen.pantry, [inventory.id]: grams } },
+              }))
+              setInventory(undefined)
+            }}
+          />
+        </Sheet>
+      )}
       <View style={[ui.card, { paddingHorizontal: 14 }]}>
-        {items.map(({ food, grams }) => {
-          const checked = checks[food.id] === grams
+        {items.map(({ food, grams, ingredient, required, owned }) => {
+          const checked = grams === 0 || checks[food.id] === grams
           return (
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityLabel={food.name + '، ' + num(grams) + ' گرم'}
-              accessibilityState={{ checked }}
-              key={food.id}
-              onPress={() => toggle(food.id, grams)}
-              style={[ui.line, { minHeight: 66 }]}
-            >
-              <Icon name={checked ? 'check-square' : 'square'} size={23} />
-              <Txt
-                color={checked ? colors.muted : colors.ink}
-                style={{ flex: 1, textDecorationLine: checked ? 'line-through' : 'none' }}
+            <View key={food.id}>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityLabel={food.name + '، ' + num(grams) + ' گرم'}
+                accessibilityState={{ checked }}
+                key={food.id}
+                disabled={grams === 0}
+                onPress={() => toggle(food.id, grams)}
+                style={[ui.line, { minHeight: 66 }]}
               >
-                {food.name}
-              </Txt>
-              <Hint>{num(grams)} گرم</Hint>
-            </Pressable>
+                <Icon name={checked ? 'check-square' : 'square'} size={23} />
+                <Txt
+                  color={checked ? colors.muted : colors.ink}
+                  style={{ flex: 1, textDecorationLine: checked ? 'line-through' : 'none' }}
+                >
+                  {food.name}
+                  {' · ' + (ingredient ? 'مواد اولیه' : 'غذای آماده')}
+                </Txt>
+                <Hint>{num(grams)} گرم</Hint>
+              </Pressable>
+              {ingredient && (
+                <>
+                  <Hint>
+                    نیاز هفته {num(required)} گرم · موجودی {num(owned)} گرم
+                  </Hint>
+                  <Button
+                    label={'موجودی ' + food.name}
+                    variant="light"
+                    onPress={() => {
+                      setStock(String(owned))
+                      setError(false)
+                      setInventory({ id: food.id.slice('ingredient:'.length), name: food.name })
+                    }}
+                  />
+                </>
+              )}
+            </View>
           )
         })}
       </View>

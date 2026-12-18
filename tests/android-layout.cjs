@@ -9,7 +9,8 @@ const { chromium } = require('playwright-core'),
     if (r.status() >= 400) console.log(r.status(), r.url())
   })
   p.setDefaultTimeout(10000)
-  const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('nutriplan.v1')))
+  let storageKey = 'nutriplan.demo'
+  const state = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey)
   const button = (n) => p.getByRole('button', { name: n, exact: true }).last()
   const click = async (n) => {
     console.log('>', n)
@@ -24,6 +25,7 @@ const { chromium } = require('playwright-core'),
   }
   try {
     await p.goto(process.env.APP_URL || 'http://127.0.0.1:3000/')
+    await click('دیدن نمونه')
     await button('ثبت سریع').waitFor()
     const old = await ok(),
       today = old.entries.find((e) => e.foodId === 'bowl').date
@@ -94,13 +96,12 @@ const { chromium } = require('playwright-core'),
     assert.equal(s.weightKg, 75)
     assert.equal(s.theme, 'dark')
     assert.equal(s.water[today], 6)
-    await click('اهداف و تنظیمات')
-    await click('حذف داده‌های نمونه')
-    await click('تأیید حذف نمونه‌ها')
+    await click('خروج از نمونه')
+    storageKey = 'nutriplan.v1'
     s = await ok()
     assert.equal(s.demo, false)
-    assert.equal(s.water[today], 6)
-    assert.ok(s.entries.every((e) => !e.id.startsWith('sample-')))
+    assert.deepEqual(s.water, {})
+    assert.equal(s.entries.length, 0)
     console.log('core passed')
     let legacy = {
       entries: [{ date: today, foodId: 'mine', id: 'custom-old', meal: 'breakfast', eaten: 123, planned: 70 }],

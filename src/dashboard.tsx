@@ -1,3 +1,5 @@
+import { BarcodeSheet, BudgetSheet, MeasureSheet, RecipeSheet } from './kitchen'
+import type { Food } from './model'
 import { BackupSheet } from './backup'
 import { type Template } from './kitchen-model'
 import { useRouter } from 'expo-router'
@@ -51,6 +53,10 @@ type Layer =
   | 'template'
   | 'templates'
   | 'backup'
+  | 'recipes'
+  | 'barcode'
+  | 'measure'
+  | 'budget'
 
 export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | 'report' }) {
   const { width } = useWindowDimensions()
@@ -72,6 +78,7 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
   const [meal, setMeal] = useState<Meal>('breakfast')
   const [view, setView] = useState(0)
   const [message, setMessage] = useState('')
+  const [measureFood, setMeasureFood] = useState<Food>()
   const [undo, setUndo] = useState<string[]>()
   const [template, setTemplate] = useState<Template>()
   const [templateName, setTemplateName] = useState('')
@@ -82,7 +89,15 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
     day = dateKey(date),
     isToday = day === dateKey(today),
     future = day > dateKey(today)
-  const catalog = [...foods, ...plan.customFoods]
+  const catalog = [...foods, ...plan.customFoods].map((food) =>
+    plan.kitchen.measures[food.id]?.length
+      ? {
+          ...food,
+          portions: [...(food.portions ?? []), ...plan.kitchen.measures[food.id]],
+        }
+      : food,
+  )
+  const archived = new Set(plan.kitchen.recipes.flatMap((recipe) => recipe.previous ?? []))
   const entries = plan.entries.filter((e) => e.date === day)
   const data = totals(entries, catalog)
   const activities = plan.activities.filter((e) => e.date === day)
@@ -104,6 +119,7 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
     section === 'foods'
       ? catalog.filter(
           (food) =>
+            !archived.has(food.id) &&
             foodMatches(food, search) &&
             (!category ||
               (category === 1 ? plan.favoriteFoodIds.includes(food.id) : food.category === categories[category])),
@@ -287,6 +303,9 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
               ذخیرهٔ اطلاعات روی این دستگاه در دسترس نیست.
             </Txt>
           )}
+          {planning && view === 0 && (
+            <Button label="پیشنهاد شام هفته" icon="calendar" variant="light" onPress={() => setLayer('budget')} />
+          )}
           {planning && <Segments labels={['وعده‌ها', 'لیست خرید']} value={view} select={setView} />}
           {report ? (
             <WeeklyReport
@@ -312,6 +331,10 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
                 <View style={{ alignSelf: 'flex-end' }}>
                   <IconButton icon="sliders" label="دسته‌بندی غذاها" onPress={() => setLayer('filter')} />
                 </View>
+              </View>
+              <View style={[ui.row, { gap: 8, flexWrap: 'wrap' }]}>
+                <Button label="دستورهای من" icon="book-open" variant="light" onPress={() => setLayer('recipes')} />
+                <Button label="بارکد محصول" icon="camera" variant="light" onPress={() => setLayer('barcode')} />
               </View>
               <Segments labels={categories.slice(0, 2)} value={category} select={setCategory} />
               {category > 1 && (
@@ -678,6 +701,40 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
           )}
         </Sheet>
       )}
+      {layer === 'recipes' && <RecipeSheet catalog={catalog} onClose={close} />}
+      {layer === 'budget' && <BudgetSheet date={date} catalog={catalog} onClose={close} />}
+      {layer === 'measure' && measureFood && (
+        <MeasureSheet
+          food={measureFood}
+          onClose={() => {
+            close()
+            setEditor({
+              kind: 'entry',
+              food: catalog.find((f) => f.id === measureFood.id),
+              mode,
+              chooseMode: !future,
+            })
+          }}
+        />
+      )}
+      {layer === 'barcode' && (
+        <BarcodeSheet
+          catalog={catalog}
+          onClose={close}
+          onFind={(food) => {
+            close()
+            setEditor({ kind: 'entry', mode, food, chooseMode: !future })
+          }}
+          onNew={(barcode) => {
+            close()
+            setEditor({ kind: 'custom', barcode })
+          }}
+          onEdit={(product) => {
+            close()
+            setEditor({ kind: 'custom', product })
+          }}
+        />
+      )}
       {layer === 'backup' && <BackupSheet onClose={close} />}
       {layer === 'template' && (
         <Sheet title="وعدهٔ همیشگی" onClose={close}>
@@ -792,13 +849,20 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
       )}
       {editor && (
         <Editor
+          onMeasure={(food) => {
+            setMeasureFood(
+              foods.find((f) => f.id === food.id) ?? plan.customFoods.find((f) => f.id === food.id) ?? food,
+            )
+            setEditor(undefined)
+            setLayer('measure')
+          }}
           onBackup={() => {
             setEditor(undefined)
             setLayer('backup')
           }}
           state={editor}
           date={date}
-          catalog={catalog}
+          catalog={catalog.filter((f) => !archived.has(f.id))}
           onClose={() => setEditor(undefined)}
           onSaved={save}
         />

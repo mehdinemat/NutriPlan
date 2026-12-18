@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
 import { blankPlan, type Plan } from './model'
-import { clearSamples, isSample, starterPlan } from './samples'
+import { clearSamples, isSample, seedKitchen, starterPlan } from './samples'
 
 type Mode = 'personal' | 'demo'
 const storageKey = 'nutriplan.v1'
@@ -44,13 +44,21 @@ export function PlanProvider({ children }: { children: ReactNode }) {
           const previous = { ...blankPlan, ...JSON.parse(raw) } as Plan
           const sample =
             previous.entries.filter((item) => isSample(item.id)).length +
-            previous.activities.filter((item) => isSample(item.id) || isSample(item.routineId ?? '')).length
-          const mine = clearSamples(previous)
+            previous.activities.filter((item) => isSample(item.id)).length
+          const mine = {
+            ...clearSamples(previous),
+            activities: previous.activities
+              .filter((item) => !isSample(item.id))
+              .map((item) => (isSample(item.routineId ?? '') ? { ...item, routineId: undefined } : item)),
+          }
           setPersonal(mine)
           setCounts({ sample, personal: mine.entries.length + mine.activities.length })
           setOnboarding(!savedMode && previous.demo)
         } else setOnboarding(!savedMode)
-        if (demoRaw) setDemo({ ...blankPlan, ...JSON.parse(demoRaw), demo: true, reminders: blankPlan.reminders })
+        if (demoRaw)
+          setDemo(
+            seedKitchen({ ...blankPlan, ...JSON.parse(demoRaw), demo: true, reminders: blankPlan.reminders }),
+          )
         if (savedMode === 'demo') setMode('demo')
         setReady(true)
       })
@@ -66,7 +74,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!ready || readFailed.current) return
+    if (!ready || onboarding || readFailed.current) return
     const values: [string, string][] = [
       [storageKey, JSON.stringify(personal)],
       ['nutriplan.demo', JSON.stringify(demo)],

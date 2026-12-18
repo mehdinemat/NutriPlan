@@ -3,7 +3,7 @@
     "name": "NutriPlan",
     "slug": "nutriplan",
     "scheme": "nutriplan",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "userInterfaceStyle": "automatic",
     "orientation": "portrait",
     "plugins": [
@@ -17,7 +17,7 @@
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.nutriplan.app",
-      "versionCode": 6,
+      "versionCode": 7,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED"

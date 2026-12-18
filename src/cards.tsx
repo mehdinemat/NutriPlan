@@ -334,7 +334,8 @@ export function MealRow({
       <View style={{ flex: 1 }}>
         <Txt weight="bold">{food.name}</Txt>
         <Hint>
-          {num(grams)} گرم · {num(Math.round((grams * food.kcal) / 100))} کیلوکالری
+          {num(food.virtualPortions ? grams / 100 : grams)} {food.virtualPortions ? 'سهم' : 'گرم'} ·{' '}
+          {num(Math.round((grams * (entry.nutrition?.kcal ?? food.kcal)) / 100))} کیلوکالری
         </Hint>
         {entry.eaten !== undefined && entry.planned !== undefined && entry.eaten !== entry.planned && (
           <Hint>برنامه {num(entry.planned)} گرم</Hint>
