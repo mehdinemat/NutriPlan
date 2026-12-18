@@ -20,6 +20,10 @@ export type LoggedActivity = ActivityDetails & {
   id: string
   date: string
   routineId?: string
+  weightAtLog?: number | null
+  startedAt?: number
+  endedAt?: number
+  source?: string
 }
 
 export type ActivityRoutine = ActivityDetails & {
@@ -36,13 +40,14 @@ export function activityTitle(activity: ActivityDetails) {
   return activity.name ?? activityType(activity.type).label
 }
 
-export function activeCalories(details: ActivityDetails, weightKg?: number) {
+export function activeCalories(details: ActivityDetails & {weightAtLog?:number|null}, weightKg?: number) {
+  const weight = details.weightAtLog === undefined ? weightKg : details.weightAtLog ?? undefined
   if (details.type === 'custom') return details.kcal
   const met = activityType(details.type).met
-  if (weightKg === undefined || met === undefined) return details.kcal
+  if (weight === undefined || met === undefined) return details.kcal
 
   // Subtract one MET so the estimate represents energy above rest.
-  return Math.round((met - 1) * 3.5 * weightKg / 200 * details.minutes)
+  return Math.round((met - 1) * 3.5 * weight / 200 * details.minutes)
 }
 
 export function activityTotals(entries: LoggedActivity[], weightKg?: number) {

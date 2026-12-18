@@ -47,6 +47,13 @@ export type Plan = {
   demo: boolean
   activities: LoggedActivity[]
   routines: ActivityRoutine[]
+  weights: Record<string, number>
+  sampleWeightsSeeded?: boolean
+  hideWeight: boolean
+  widgetApplied: Record<string, number>
+  quietHours: [number, number] | null
+  reviewAccepted: Record<string, boolean>
+  reviewUses: number
   weightKg?: number
   theme: 'system' | 'light' | 'dark'
   name: string
@@ -248,6 +255,12 @@ export function newId() {
 export const blankPlan: Plan = {
   name: '',
   simple: false,
+  weights: {},
+  hideWeight: false,
+  widgetApplied: {},
+  quietHours: null,
+  reviewAccepted: {},
+  reviewUses: 0,
   templates: [],
   kitchen: emptyKitchen,
   theme: 'system',

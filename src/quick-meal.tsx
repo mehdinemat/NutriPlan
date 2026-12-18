@@ -14,6 +14,7 @@ export function QuickMeal({
   onClose,
   onSaved,
   template,
+  review,
 }: {
   date: Date
   meal: Meal
@@ -23,6 +24,7 @@ export function QuickMeal({
   onClose: () => void
   onSaved: (text: string, ids?: string[]) => void
   template?: boolean
+  review?: boolean
 }) {
   const { ui, colors } = useUI()
   const { setPlan } = usePlan()
@@ -60,7 +62,8 @@ export function QuickMeal({
       nutrition: { kcal: food.kcal, protein: food.protein, fat: food.fat, carbs: food.carbs },
     }))
     setPlan((plan) => {
-      if (template) return { ...plan, entries: [...plan.entries, ...items] }
+      if (template)
+        return { ...plan, entries: [...plan.entries, ...items], reviewUses: plan.reviewUses + (review ? 1 : 0) }
       if (plan.entries.some((entry) => entry.date === day && entry.meal === meal && entry.eaten !== undefined))
         return plan
       const entries = [...plan.entries]

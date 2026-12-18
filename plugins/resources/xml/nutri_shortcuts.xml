@@ -1,0 +1,12 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="water" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/nutri_shortcut_water">
+        <intent android:action="android.intent.action.VIEW" android:data="nutriplan:///?quick=water"
+            android:targetPackage="com.nutriplan.app" android:targetClass="com.nutriplan.app.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="templates" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/nutri_shortcut_templates">
+        <intent android:action="android.intent.action.VIEW" android:data="nutriplan:///?quick=templates"
+            android:targetPackage="com.nutriplan.app" android:targetClass="com.nutriplan.app.MainActivity"/>
+    </shortcut>
+</shortcuts>

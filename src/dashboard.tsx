@@ -1,8 +1,9 @@
+import { HealthImport, WeightHistory, WeeklyReview } from './wellness'
 import { BarcodeSheet, BudgetSheet, MeasureSheet, RecipeSheet } from './kitchen'
 import type { Food } from './model'
 import { BackupSheet } from './backup'
 import { type Template } from './kitchen-model'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
 import { Image, PanResponder, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
@@ -57,11 +58,14 @@ type Layer =
   | 'barcode'
   | 'measure'
   | 'budget'
+  | 'weight'
+  | 'health'
 
 export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | 'report' }) {
   const { width } = useWindowDimensions()
   const { colors, ui, isDark } = useUI()
   const router = useRouter()
+  const { quick } = useLocalSearchParams<{ quick?: string }>()
   const {
     plan,
     setPlan,
@@ -174,6 +178,15 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
     )
     return () => clearTimeout(timer)
   }, [message, undo])
+  useEffect(() => {
+    if (section === 'today' && (quick === 'templates' || quick === 'water') && !onboarding) {
+      if (profileMode !== 'personal') switchMode('personal')
+      setDate(new Date())
+      setTemplate(undefined)
+      setLayer(quick === 'water' ? 'water' : 'templates')
+      router.setParams({ quick: '' })
+    }
+  }, [quick, onboarding, section, profileMode, router, setDate, switchMode])
   const send = async () => {
     const list = shoppingItems(plan, date, catalog)
     const text = report
@@ -308,13 +321,24 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
           )}
           {planning && <Segments labels={['وعده‌ها', 'لیست خرید']} value={view} select={setView} />}
           {report ? (
-            <WeeklyReport
-              date={date}
-              catalog={catalog}
-              plan={plan}
-              onChange={setDate}
-              showDay={() => router.navigate('/')}
-            />
+            <>
+              <WeeklyReport
+                date={date}
+                catalog={catalog}
+                plan={plan}
+                onChange={setDate}
+                showDay={() => router.navigate('/')}
+              />
+              <Button label="روند وزن" icon="trending-up" variant="light" onPress={() => setLayer('weight')} />
+              <WeeklyReview
+                date={date}
+                catalog={catalog}
+                onToday={() => {
+                  setDate(new Date())
+                  router.navigate('/')
+                }}
+              />
+            </>
           ) : planning && view === 1 ? (
             <ShoppingList date={date} catalog={catalog} />
           ) : section === 'foods' ? (
@@ -519,6 +543,14 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
                 />
               ) : (
                 <>
+                  {!future && (
+                    <Button
+                      label="دریافت ورزش از Health Connect"
+                      icon="download"
+                      variant="light"
+                      onPress={() => setLayer('health')}
+                    />
+                  )}
                   {(!plan.simple || details) && (
                     <Activities
                       key={day}
@@ -735,6 +767,8 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
           }}
         />
       )}
+      {layer === 'health' && <HealthImport date={date} onClose={close} />}
+      {layer === 'weight' && <WeightHistory date={date} onClose={close} />}
       {layer === 'backup' && <BackupSheet onClose={close} />}
       {layer === 'template' && (
         <Sheet title="وعدهٔ همیشگی" onClose={close}>
@@ -766,6 +800,7 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
             label={template.name}
             catalog={catalog}
             template
+            review={template.review}
             previous={template.items
               .filter((item) => catalog.some((f) => f.id === item.foodId))
               .map((item, i) => ({
@@ -785,6 +820,9 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
           />
         ) : (
           <Sheet title="وعده‌های همیشگی" onClose={close}>
+            {plan.templates.length === 0 && (
+              <Hint>از جزئیات یکی از وعده‌ها گزینهٔ ذخیره به‌عنوان وعدهٔ همیشگی را بزنید.</Hint>
+            )}
             {plan.templates.map((item) => (
               <View key={item.id} style={ui.between}>
                 <Button label={item.name} variant="light" onPress={() => setTemplate(item)} />
@@ -855,6 +893,10 @@ export function Dashboard({ section }: { section: 'today' | 'foods' | 'plan' | '
             )
             setEditor(undefined)
             setLayer('measure')
+          }}
+          onWeight={() => {
+            setEditor(undefined)
+            setLayer('weight')
           }}
           onBackup={() => {
             setEditor(undefined)

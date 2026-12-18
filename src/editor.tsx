@@ -1,3 +1,4 @@
+import { minutesAt, timeText } from './wellness'
 import { useState } from 'react'
 import { Image, Switch, TextInput, View } from 'react-native'
 import { discard, schedule } from './device'
@@ -23,9 +24,11 @@ export function Editor({
   onClose,
   onSaved,
   onBackup,
+  onWeight,
   onMeasure,
 }: {
   onBackup?: () => void
+  onWeight?: () => void
   onMeasure?: (food: Food) => void
   state: EditorState
   date: Date
@@ -38,6 +41,9 @@ export function Editor({
   const product = state.kind === 'custom' ? state.product : undefined
   const barcode = state.kind === 'custom' ? (state.barcode ?? product?.barcode) : undefined
   const [pack, setPack] = useState(product?.packGrams?.toString() ?? '')
+  const [quiet, setQuiet] = useState(!!plan.quietHours)
+  const [quietStart, setQuietStart] = useState(timeText(plan.quietHours?.[0] ?? 1320))
+  const [quietEnd, setQuietEnd] = useState(timeText(plan.quietHours?.[1] ?? 420))
   const [simple, setSimple] = useState(plan.simple)
   const existing = state.kind === 'entry' ? state.entry : undefined
   const photo = state.kind === 'entry' ? state.photoUri : undefined
@@ -184,14 +190,16 @@ export function Editor({
       }
       const reminders = times.map(({ on, time }) => {
         if (!on) return -1
-        const parts = time.trim().split(':').map(readNumber)
-        const [h, m] = parts
-        return parts.length === 2 && Number.isInteger(h) && Number.isInteger(m) && h < 24 && m < 60
-          ? h * 60 + m
-          : NaN
+        return minutesAt(time) ?? NaN
       })
       if (reminders.some((t) => !Number.isFinite(t))) {
         setError('زمان را به شکل ۰۸:۳۰ وارد کنید.')
+        return
+      }
+      const start = minutesAt(quietStart),
+        end = minutesAt(quietEnd)
+      if (quiet && (start === undefined || end === undefined || start === end)) {
+        setError('زمان‌های متفاوت شروع و پایان ساعت سکوت را به شکل ۲۲:۰۰ وارد کنید.')
         return
       }
       if (reminders.some((t, i) => t !== plan.reminders[i])) {
@@ -213,6 +221,7 @@ export function Editor({
         simple,
         name: profile.trim(),
         reminders,
+        quietHours: quiet && start !== undefined && end !== undefined ? [start, end] : null,
       }))
       finish('تنظیمات ذخیره شدند.')
     } else {
@@ -426,10 +435,14 @@ export function Editor({
                 label="وزن (کیلوگرم، اختیاری)"
                 inputMode="decimal"
                 placeholder="مثلاً ۷۰"
+                secureTextEntry={plan.hideWeight}
                 value={weight}
                 onChangeText={setWeight}
               />
-              <Hint>از وزن فعلی برای تخمین کالری فعالیت‌های ثبت‌شده استفاده می‌شود.</Hint>
+              <Hint>
+                وزن پایه برای تخمین فعالیت‌های تازه، در روزهایی استفاده می‌شود که اندازه‌گیری قبلی ندارند.
+              </Hint>
+              <Button label="روند وزن" variant="outline" onPress={onWeight ?? (() => {})} />
               {profileMode === 'personal' && (
                 <>
                   {' '}
@@ -461,6 +474,25 @@ export function Editor({
                       </View>
                     ))}
                   </View>
+                  <View style={ui.between}>
+                    <Txt weight="bold">ساعت سکوت</Txt>
+                    <Switch accessibilityLabel="ساعت سکوت" value={quiet} onValueChange={setQuiet} />
+                  </View>
+                  {quiet && (
+                    <>
+                      <Field
+                        label="شروع ساعت سکوت"
+                        maxLength={5}
+                        value={quietStart}
+                        onChangeText={setQuietStart}
+                      />
+                      <Field label="پایان ساعت سکوت" maxLength={5} value={quietEnd} onChangeText={setQuietEnd} />
+                    </>
+                  )}
+                  <Hint>
+                    با ثبت وعده، یادآوری آن روز لغو می‌شود. از خود اعلان هم می‌توانید ۳۰ دقیقه صبر کنید یا یادآوری
+                    امروز را کنار بگذارید.
+                  </Hint>
                 </>
               )}
             </>

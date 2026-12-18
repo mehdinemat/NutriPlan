@@ -28,7 +28,7 @@ const units = ['کیلوکالری', 'دقیقه', 'لیوان', 'گرم']
 const icons: IconName[] = ['zap', 'activity', 'droplet', 'coffee']
 const when = (date: Date) => dateText(date, { weekday: 'long', day: 'numeric', month: 'long' })
 function format(value: number | undefined, i: number) {
-  return value == null ? '—' : num(value) + ' ' + units[i]
+  return value == null ? 'بدون داده' : num(value) + ' ' + units[i]
 }
 export function weekText(plan: Plan, date: Date, catalog: Food[]) {
   return weekData(plan, date, catalog)

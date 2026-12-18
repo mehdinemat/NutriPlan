@@ -21,6 +21,14 @@ A Persian, right-to-left nutrition planner for Android. Built with Expo Router, 
 - Dinner suggestions use the recipes and per-kilogram prices on the device. Locked dinners are retained and missing ingredient prices yield an incomplete estimate.
 - Barcode scanning reads a photo locally using ZXing. The catalog matches products saved on that installation. Use the nutrition label to add products and convert any per-serving values to a 100 g basis.
 
+## Weight, review and Android shortcuts
+
+- Open the report or Settings to log an optional daily weight. The chart shows individual measurements and a seven-day average built from available measurements. Weight numbers can be hidden. Existing activities keep the weight available when they were logged or upgraded.
+- The weekly review identifies repeated meals and can save one as a template. It shows missing food data and keeps suggestion and template-use counts locally.
+- On the Android home screen, add the NutriPlan widget to record a glass of water or open saved meals. Launcher shortcuts open both controls. Water recorded by the widget updates the personal profile even while the sample profile is selected.
+- Meal notifications skip completed meals and quiet hours. Each notification offers snooze and skip for today. Android can delay alarms under battery restrictions.
+- On Android 14 or later with the built-in Health Connect service, open the activity section, read exercise sessions for the selected day and choose what to import. Review possible duplicates before saving. Changing Health Connect permissions affects future access. Imported records can be removed individually.
+
 ## Build the Android APK
 
 Install Node.js, a compatible JDK, and the Android SDK toolchain. With `ANDROID_HOME` configured:
@@ -38,7 +46,7 @@ The Expo config plugin in `plugins/withNutri.js` registers the Kotlin bridge, Fi
 
 ## UI regression checks
 
-The optional Playwright check exercises the React Native web renderer at phone width, including loading a previous storage schema. It requires Chromium and `playwright-core`. Run `npm run build:web`, start `npm run preview:web` and run `node tests/android-layout.cjs` and `node tests/roadmap.cjs --kitchen` in another terminal. Override `APP_URL` and `CHROMIUM` for a different server or browser executable. Verify the camera, haptics, sharing and notification delivery separately on Android.
+The optional Playwright check exercises the React Native web renderer at phone width, including loading a previous storage schema. It requires Chromium and `playwright-core`. Run `npm run build:web`, start `npm run preview:web` and run `node tests/android-layout.cjs` `node tests/roadmap.cjs --kitchen` and `node tests/wellness.cjs` in another terminal. Override `APP_URL` and `CHROMIUM` for a different server or browser executable. Verify the camera, haptics, sharing and notification delivery separately on Android.
 
 ## Data
 

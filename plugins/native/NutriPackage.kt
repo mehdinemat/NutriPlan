@@ -186,6 +186,20 @@ class NutriDevice(private val context: ReactApplicationContext) : ReactContextBa
         } catch (e: Exception) { promise.reject("schedule",e) }
     }
 
+    @ReactMethod fun healthAvailable(promise:Promise) = promise.resolve(HealthSessions.available(context))
+    @ReactMethod fun exerciseSessions(start:Double,end:Double,promise:Promise) =
+        HealthSessions.read(context,start.toLong(),end.toLong(),promise)
+
+    @ReactMethod fun widgetWater(promise:Promise) {
+        val result = Arguments.createMap()
+        NutriWidget.journal(context).all.forEach { (day,value) -> if (value is Int) result.putInt(day,value) }
+        promise.resolve(result)
+    }
+
+    @ReactMethod fun reminderSnapshot(eaten:ReadableArray,quietStart:Int,quietEnd:Int) {
+        MealAlarm.snapshot(context,(0 until eaten.size()).mapNotNull { eaten.getString(it) }.toSet(),quietStart,quietEnd)
+    }
+
     @ReactMethod fun pulse() {
         context.runOnUiQueueThread { context.currentActivity?.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
     }

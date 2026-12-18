@@ -112,14 +112,15 @@ const { chromium } = require('playwright-core'),
       favoriteFoodIds: ['mine'],
       weightKg: 75,
       routines: [{ type: 'walk', minutes: 30, id: 'old-routine', startsOn: today }],
-      activities: [swim],
+      activities: [Object.fromEntries(Object.entries(swim).filter(([key]) => key !== 'weightAtLog'))],
       shoppingChecks: { a: { mine: 120 } },
     }
     await p.evaluate((data) => localStorage.setItem('nutriplan.v1', JSON.stringify(data)), legacy)
     await p.reload()
     await button('ثبت سریع').waitFor()
     s = await ok()
-    for (const key in legacy) assert.deepEqual(s[key], legacy[key])
+    for (const key in legacy) if (key !== 'activities') assert.deepEqual(s[key], legacy[key])
+    assert.deepEqual(s.activities, [{ ...legacy.activities[0], weightAtLog: legacy.weightKg }])
     assert.deepEqual(s.water, {})
     assert.equal(s.theme, 'system')
     await click('ثبت انجام پیاده‌روی')

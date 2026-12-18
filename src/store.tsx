@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
-import { blankPlan, type Plan } from './model'
-import { clearSamples, isSample, seedKitchen, starterPlan } from './samples'
+import { AppState } from 'react-native'
+import { native } from './device'
+import { addDays, dateKey, meals, blankPlan, type Plan } from './model'
+import { clearSamples, isSample, seedKitchen, seedWeights, starterPlan } from './samples'
 
 type Mode = 'personal' | 'demo'
 const storageKey = 'nutriplan.v1'
@@ -49,7 +51,11 @@ export function PlanProvider({ children }: { children: ReactNode }) {
             ...clearSamples(previous),
             activities: previous.activities
               .filter((item) => !isSample(item.id))
-              .map((item) => (isSample(item.routineId ?? '') ? { ...item, routineId: undefined } : item)),
+              .map((item) => ({
+                ...item,
+                routineId: isSample(item.routineId ?? '') ? undefined : item.routineId,
+                weightAtLog: item.weightAtLog === undefined ? (previous.weightKg ?? null) : item.weightAtLog,
+              })),
           }
           setPersonal(mine)
           setCounts({ sample, personal: mine.entries.length + mine.activities.length })
@@ -57,7 +63,9 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         } else setOnboarding(!savedMode)
         if (demoRaw)
           setDemo(
-            seedKitchen({ ...blankPlan, ...JSON.parse(demoRaw), demo: true, reminders: blankPlan.reminders }),
+            seedWeights(
+              seedKitchen({ ...blankPlan, ...JSON.parse(demoRaw), demo: true, reminders: blankPlan.reminders }),
+            ),
           )
         if (savedMode === 'demo') setMode('demo')
         setReady(true)
@@ -89,6 +97,54 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       )
   }, [personal, demo, mode, ready, onboarding])
 
+  useEffect(() => {
+    if (!native || !ready || onboarding || readFailed.current) return
+    let alive = true
+    const bridge = native
+    const sync = () =>
+      bridge
+        .widgetWater()
+        .then((journal) => {
+          if (!alive || replaceInProgress.current) return
+          setPersonal((current) => {
+            const pending = Object.entries(journal).filter(
+              ([day, count]) => count > (current.widgetApplied[day] ?? 0),
+            )
+            if (!pending.length) return current
+            const water = { ...current.water },
+              widgetApplied = { ...current.widgetApplied }
+            for (const [day, count] of pending) {
+              water[day] = (water[day] ?? 0) + count - (widgetApplied[day] ?? 0)
+              widgetApplied[day] = count
+            }
+            return { ...current, water, widgetApplied }
+          })
+        })
+        .catch(() => {})
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void sync()
+    })
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') void sync()
+    }, 2500)
+    void sync()
+    return () => {
+      alive = false
+      sub.remove()
+      clearInterval(timer)
+    }
+  }, [onboarding, ready])
+
+  useEffect(() => {
+    if (!native || !ready || onboarding || readFailed.current) return
+    const threshold = dateKey(addDays(new Date(), -7))
+    const eaten = personal.entries
+      .filter((e) => e.eaten !== undefined && e.date >= threshold)
+      .map((e) => e.date + ':' + meals.findIndex((meal) => meal.id === e.meal))
+    const [start, end] = personal.quietHours ?? [-1, -1]
+    native.reminderSnapshot([...new Set(eaten)], start, end)
+  }, [personal.entries, personal.quietHours, ready, onboarding])
+
   function switchMode(next: Mode) {
     setMode(next)
     setDate(new Date())
@@ -101,8 +157,15 @@ export function PlanProvider({ children }: { children: ReactNode }) {
     try {
       await writes.current
       await AsyncStorage.setItem('nutriplan.rollback', JSON.stringify(personal))
+      next = { ...next, widgetApplied: personal.widgetApplied }
       await AsyncStorage.setItem(storageKey, JSON.stringify(next))
-      setPersonal(next)
+      setPersonal({
+        ...next,
+        activities: next.activities.map((item) => ({
+          ...item,
+          weightAtLog: item.weightAtLog === undefined ? (next.weightKg ?? null) : item.weightAtLog,
+        })),
+      })
     } finally {
       replaceInProgress.current = false
     }

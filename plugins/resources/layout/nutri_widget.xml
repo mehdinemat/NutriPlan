@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:layoutDirection="rtl" android:gravity="center"
+    android:background="@drawable/nutri_widget_background" android:padding="8dp">
+    <TextView android:id="@+id/widget_water" android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:gravity="center" android:padding="4dp"
+        android:text="یک لیوان آب +" android:textColor="#FFFFFF" android:textSize="14sp" />
+    <TextView android:id="@+id/widget_templates" android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:gravity="center" android:padding="4dp"
+        android:text="وعدهٔ همیشگی" android:textColor="#FFFFFF" android:textSize="14sp" />
+</LinearLayout>

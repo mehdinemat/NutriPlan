@@ -13,6 +13,14 @@ module.exports = (config) => {
     const add = (kind, element) => {
       app[kind] = [...(app[kind] || []).filter((x) => x.$['android:name'] !== element.$['android:name']), element]
     }
+    const mainActivity = app.activity.find((item) => item.$['android:name'] === '.MainActivity')
+    if (mainActivity) {
+      const key = 'android.app.shortcuts'
+      mainActivity['meta-data'] = [
+        ...(mainActivity['meta-data'] || []).filter((item) => item.$['android:name'] !== key),
+        { $: { 'android:name': key, 'android:resource': '@xml/nutri_shortcuts' } },
+      ]
+    }
     add('receiver', {
       $: { 'android:name': '.MealAlarm', 'android:exported': 'false' },
       'intent-filter': [
@@ -20,6 +28,33 @@ module.exports = (config) => {
           action: ['BOOT_COMPLETED', 'TIME_SET', 'TIMEZONE_CHANGED', 'MY_PACKAGE_REPLACED'].map((action) => ({
             $: { 'android:name': 'android.intent.action.' + action },
           })),
+        },
+      ],
+    })
+    add('receiver', {
+      $: { 'android:name': '.NutriWidget', 'android:exported': 'false', 'android:label': 'ثبت سریع NutriPlan' },
+      'intent-filter': [{ action: [{ $: { 'android:name': 'android.appwidget.action.APPWIDGET_UPDATE' } }] }],
+      'meta-data': [
+        { $: { 'android:name': 'android.appwidget.provider', 'android:resource': '@xml/nutri_widget_info' } },
+      ],
+    })
+    add('activity', {
+      $: { 'android:name': '.HealthPrivacy', 'android:exported': 'true' },
+      'intent-filter': [
+        { action: [{ $: { 'android:name': 'androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE' } }] },
+      ],
+    })
+    add('activity-alias', {
+      $: {
+        'android:name': '.ViewHealthPermissionUsage',
+        'android:exported': 'true',
+        'android:targetActivity': '.HealthPrivacy',
+        'android:permission': 'android.permission.START_VIEW_PERMISSION_USAGE',
+      },
+      'intent-filter': [
+        {
+          action: [{ $: { 'android:name': 'android.intent.action.VIEW_PERMISSION_USAGE' } }],
+          category: [{ $: { 'android:name': 'android.intent.category.HEALTH_PERMISSIONS' } }],
         },
       ],
     })
@@ -68,6 +103,7 @@ module.exports = (config) => {
         path.join(main, 'res/xml/meal_paths.xml'),
         '<paths><cache-path name="camera" path="meal-camera/" /></paths>',
       )
+      fs.cpSync(path.join(__dirname, 'resources'), path.join(main, 'res'), { recursive: true })
       for (const file of fs.readdirSync(path.join(__dirname, 'native'))) {
         fs.copyFileSync(path.join(__dirname, 'native', file), path.join(java, file))
       }

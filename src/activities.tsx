@@ -1,3 +1,4 @@
+import { weightOn } from './wellness-model'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import {
@@ -45,7 +46,16 @@ export function Activities({
   function complete(routine: ActivityRoutine) {
     if (isFuture) return
     const { type, minutes, name, kcal } = routine
-    const entry = { id: newId(), date: day, type, minutes, name, kcal, routineId: routine.id }
+    const entry = {
+      id: newId(),
+      date: day,
+      type,
+      minutes,
+      name,
+      kcal,
+      routineId: routine.id,
+      weightAtLog: weightOn(plan, day) ?? null,
+    }
     setPlan((previous) => {
       if (previous.activities.some((item) => item.date === day && item.routineId === routine.id)) return previous
       return { ...previous, activities: [...previous.activities, entry] }
@@ -111,6 +121,18 @@ export function Activities({
                 <Txt size={13} color={colors.muted}>
                   {num(entry.minutes)} دقیقه{entry.routineId ? ' · روزانه' : ''}
                 </Txt>
+                {entry.source && (
+                  <Txt size={12} color={colors.muted}>
+                    {entry.source}
+                    {entry.startedAt !== undefined
+                      ? ' · ' +
+                        new Date(entry.startedAt).toLocaleTimeString('fa-IR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : ''}
+                  </Txt>
+                )}
                 {kcal !== undefined && (
                   <Txt size={13} color={colors.muted}>
                     حدود {num(kcal)} کیلوکالری
@@ -203,7 +225,7 @@ export function ActivityEditor({
   const manualKcal = kcal.trim() ? readNumber(kcal) : undefined
   const estimate =
     Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440
-      ? activeCalories({ type, minutes, kcal: manualKcal }, plan.weightKg)
+      ? activeCalories({ type, minutes, kcal: manualKcal, weightAtLog: entry?.weightAtLog }, weightOn(plan, day))
       : undefined
 
   function finish(message: string) {
@@ -232,7 +254,9 @@ export function ActivityEditor({
       type === 'custom' ? { type, minutes, name: name.trim(), kcal: manualKcal } : { type, minutes }
     const repeated = repeat ? { ...details, id: newId(), startsOn: day } : undefined
     const item: LoggedActivity = {
+      ...entry,
       ...details,
+      weightAtLog: entry?.weightAtLog === undefined ? (weightOn(plan, day) ?? null) : entry.weightAtLog,
       id: entry?.id ?? newId(),
       date: entry?.date ?? day,
       routineId: entry?.routineId ?? repeated?.id,

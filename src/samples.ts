@@ -151,8 +151,8 @@ export function loadSamples(plan: Plan, today: Date): Plan {
 }
 
 export function starterPlan(): Plan {
-  return seedKitchen(
-    loadSamples({ ...blankPlan, favoriteFoodIds: ['bowl', 'avo', 'oats', 'chicken'] }, new Date()),
+  return seedWeights(
+    seedKitchen(loadSamples({ ...blankPlan, favoriteFoodIds: ['bowl', 'avo', 'oats', 'chicken'] }, new Date())),
   )
 }
 
@@ -239,6 +239,22 @@ export function seedKitchen(plan: Plan): Plan {
       ...plan.kitchen,
       recipes: [...plan.kitchen.recipes, ...recipes],
       prices: { 'raw-rice': 140000, 'dry-lentils': 115000, oil: 120000, ...plan.kitchen.prices },
+    },
+  }
+}
+
+export function seedWeights(plan: Plan, today = new Date()): Plan {
+  if (plan.sampleWeightsSeeded) return plan
+  return {
+    ...plan,
+    sampleWeightsSeeded: true,
+    weights: {
+      [dateKey(addDays(today, -8))]: 71.2,
+      [dateKey(addDays(today, -6))]: 70.9,
+      [dateKey(addDays(today, -4))]: 71.1,
+      [dateKey(addDays(today, -2))]: 70.6,
+      [dateKey(today)]: 70.8,
+      ...plan.weights,
     },
   }
 }

@@ -11,7 +11,7 @@ export type Recipe = {
   version: number
   previous?: string
 }
-export type Template = { id: string; name: string; meal: Meal; items: Ingredient[] }
+export type Template = { review?: boolean; id: string; name: string; meal: Meal; items: Ingredient[] }
 export type Kitchen = {
   recipes: Recipe[]
   measures: Record<string, { label: string; grams: number }[]>
